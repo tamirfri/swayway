@@ -1,0 +1,99 @@
+package com.swayway.domain
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+@Serializable
+data class RouteSample(
+    val timestamp: Long,
+    val durationSeconds: Int,
+    val staticDurationSeconds: Int? = null,
+    val distanceMeters: Int? = null,
+    val originName: String = "",
+    val destinationName: String = ""
+) {
+    val delaySeconds: Int
+        get() = staticDurationSeconds?.let { durationSeconds - it } ?: 0
+
+    val durationMinutes: Int
+        get() = durationSeconds / 60
+}
+
+@Serializable
+data class History(
+    val samples: List<RouteSample> = emptyList()
+) {
+    fun toJsonl(): String {
+        return samples.joinToString("\n") { Json.encodeToString(it) }
+    }
+
+    fun summaries(zoneId: ZoneId = ZoneId.systemDefault()): List<RouteHistoryDay> {
+        return samples
+            .sortedByDescending { it.timestamp }
+            .groupBy { it.localDate(zoneId) }
+            .map { (date, daySamples) ->
+                RouteHistoryDay(
+                    date = date,
+                    intervals = daySamples
+                        .groupBy { it.intervalLabel() }
+                        .map { (label, intervalSamples) ->
+                            RouteHistoryInterval(
+                                label = label,
+                                samples = intervalSamples
+                            )
+                        }
+                )
+            }
+            .sortedByDescending { it.date }
+    }
+
+    companion object {
+        fun fromJsonl(jsonl: String): History {
+            val samples = jsonl
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { Json.decodeFromString<RouteSample>(it) }
+                .toList()
+
+            return History(samples)
+        }
+    }
+}
+
+data class RouteHistoryDay(
+    val date: LocalDate,
+    val intervals: List<RouteHistoryInterval>
+)
+
+data class RouteHistoryInterval(
+    val label: String,
+    val samples: List<RouteSample>
+) {
+    val fastestSample: RouteSample? = samples.minByOrNull { it.durationSeconds }
+    val slowestSample: RouteSample? = samples.maxByOrNull { it.durationSeconds }
+
+    private val fastestDurationSeconds = fastestSample?.durationSeconds
+    private val slowestDurationSeconds = slowestSample?.durationSeconds
+
+    fun isFastest(sample: RouteSample): Boolean {
+        return fastestDurationSeconds != null && sample.durationSeconds == fastestDurationSeconds
+    }
+
+    fun isSlowest(sample: RouteSample): Boolean {
+        return slowestDurationSeconds != null && sample.durationSeconds == slowestDurationSeconds
+    }
+}
+
+private fun RouteSample.localDate(zoneId: ZoneId): LocalDate {
+    return Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
+}
+
+private fun RouteSample.intervalLabel(): String {
+    return "$originName -> $destinationName"
+}

@@ -1,0 +1,50 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.kover)
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+kotlin {
+    jvmToolchain(11)
+}
+
+val secretsProperties = Properties().apply {
+    val file = rootProject.file("secrets.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+tasks.withType<Test> {
+    environment("SWAYWAY_RUN_NETWORK_TESTS", secretsProperties.getProperty("SWAYWAY_RUN_NETWORK_TESTS", "false"))
+    environment("SWAYWAY_GOOGLE_ROUTES_API_KEY", secretsProperties.getProperty("SWAYWAY_GOOGLE_ROUTES_API_KEY", ""))
+    environment("SWAYWAY_TELEGRAM_BOT_TOKEN", secretsProperties.getProperty("SWAYWAY_TELEGRAM_BOT_TOKEN", ""))
+    environment("SWAYWAY_TELEGRAM_CHAT_ID", secretsProperties.getProperty("SWAYWAY_TELEGRAM_CHAT_ID", ""))
+}
+
+kover {
+    reports {
+        verify {
+            rule {
+                minBound(80)
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    testImplementation(libs.junit)
+}

@@ -1,0 +1,124 @@
+package com.swayway.api
+
+import com.swayway.api.google.LatLng
+import com.swayway.api.google.LocationContainer
+import com.swayway.api.google.Route
+import com.swayway.api.google.RoutesRequest
+import com.swayway.api.google.RoutesResponse
+import com.swayway.api.google.Waypoint
+import com.swayway.api.telegram.SendMessageRequest
+import com.swayway.api.telegram.TelegramResponse
+import com.swayway.api.telegram.TelegramUser
+import com.swayway.api.telegram.telegramMethodUrl
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ApiModelTest {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    @Test
+    fun routeRequestsKeepTrafficAwareDrivingDefaults() {
+        val request = RoutesRequest(
+            origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
+            destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998)))
+        )
+
+        assertEquals("DRIVE", request.travelMode)
+        assertEquals("TRAFFIC_AWARE", request.routingPreference)
+        assertFalse(request.computeAlternativeRoutes)
+    }
+
+    @Test
+    fun parsesRoutesResponses() {
+        val response = json.decodeFromString<RoutesResponse>(
+            """
+            {
+              "routes": [
+                {
+                  "duration": "1500s",
+                  "staticDuration": "1200s",
+                  "distanceMeters": 9000,
+                  "localizedValues": {}
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(
+            RoutesResponse(
+                routes = listOf(
+                    Route(
+                        duration = "1500s",
+                        staticDuration = "1200s",
+                        distanceMeters = 9000
+                    )
+                )
+            ),
+            response
+        )
+    }
+
+    @Test
+    fun formatsTelegramSendMessageRequests() {
+        data class TestCase(
+            val desc: String,
+            val request: SendMessageRequest,
+            val expected: String
+        )
+
+        val testCases = listOf(
+            TestCase(
+                desc = "real alert is non-silent by default",
+                request = SendMessageRequest(chat_id = "123", text = "Route ready"),
+                expected = """{"chat_id":"123","text":"Route ready","disable_notification":false}"""
+            ),
+            TestCase(
+                desc = "route log is silent",
+                request = SendMessageRequest(chat_id = "123", text = "sample", disable_notification = true),
+                expected = """{"chat_id":"123","text":"sample","disable_notification":true}"""
+            )
+        )
+
+        testCases.forEach { tC ->
+            assertEquals(tC.desc, tC.expected, json.encodeToString(tC.request))
+        }
+    }
+
+    @Test
+    fun parsesTelegramGetMeResponse() {
+        val response = json.decodeFromString<TelegramResponse<TelegramUser>>(
+            """
+            {
+              "ok": true,
+              "result": {
+                "id": 12345,
+                "is_bot": true,
+                "first_name": "SwayWay",
+                "username": "swayway_test_bot",
+                "can_join_groups": true
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertTrue(response.ok)
+        assertEquals(12345L, response.result?.id)
+        assertEquals("swayway_test_bot", response.result?.username)
+    }
+
+    @Test
+    fun formatsTelegramMethodUrls() {
+        assertEquals(
+            "https://api.telegram.org/bot123:abc/sendMessage",
+            telegramMethodUrl(" 123:abc ", "sendMessage")
+        )
+    }
+}

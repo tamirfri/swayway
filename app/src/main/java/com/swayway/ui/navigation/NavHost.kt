@@ -1,0 +1,132 @@
+package com.swayway.ui.navigation
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
+import com.swayway.ui.screens.ConfigScreen
+import com.swayway.ui.screens.DashboardScreen
+import com.swayway.ui.screens.HistoryScreen
+import com.swayway.ui.screens.SettingsScreen
+import com.swayway.ui.viewmodel.AppViewModel
+
+@Composable
+fun SwayWayNavHost(
+    viewModel: AppViewModel,
+    backStack: NavBackStack<NavKey>
+) {
+    val config by viewModel.config.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val currentKey = backStack.lastOrNull() ?: Route.Dashboard
+
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            item(
+                selected = currentKey is Route.Dashboard,
+                onClick = { 
+                    backStack.clear()
+                    backStack.add(Route.Dashboard) 
+                },
+                icon = { Icon(Icons.Rounded.Dashboard, contentDescription = null) },
+                label = { Text("Dashboard") }
+            )
+            item(
+                selected = currentKey is Route.Config,
+                onClick = { 
+                    backStack.clear()
+                    backStack.add(Route.Config) 
+                },
+                icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                label = { Text("Route") }
+            )
+            item(
+                selected = currentKey is Route.History,
+                onClick = { 
+                    backStack.clear()
+                    backStack.add(Route.History) 
+                },
+                icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                label = { Text("History") }
+            )
+            item(
+                selected = currentKey is Route.Settings,
+                onClick = { 
+                    backStack.clear()
+                    backStack.add(Route.Settings) 
+                },
+                icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                label = { Text("Secrets") }
+            )
+        }
+    ) {
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.fillMaxSize(),
+            entryProvider = { key ->
+                when (key) {
+                    is Route.Dashboard -> {
+                        androidx.navigation3.runtime.NavEntry(
+                            key = key,
+                            content = {
+                                DashboardScreen(
+                                    config = config,
+                                    history = history,
+                                    onMonitoringToggled = {
+                                        viewModel.updateConfig(
+                                            config.copy(
+                                                isMonitoringEnabled = it
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    is Route.Config -> androidx.navigation3.runtime.NavEntry(
+                        key = key,
+                        content = {
+                            ConfigScreen(
+                                config = config,
+                                onConfigChanged = { viewModel.updateConfig(it) }
+                            )
+                        }
+                    )
+                    is Route.History -> androidx.navigation3.runtime.NavEntry(
+                        key = key,
+                        content = {
+                            HistoryScreen(
+                                history = history,
+                                onExportRequested = { viewModel.exportHistory(context) }
+                            )
+                        }
+                    )
+                    is Route.Settings -> androidx.navigation3.runtime.NavEntry(
+                        key = key,
+                        content = {
+                            SettingsScreen(
+                                currentSecrets = viewModel.getSecrets(),
+                                onSecretsSaved = { viewModel.saveSecrets(it) }
+                            )
+                        }
+                    )
+                    else -> throw IllegalStateException("Unknown key")
+                }
+            }
+        )
+    }
+}

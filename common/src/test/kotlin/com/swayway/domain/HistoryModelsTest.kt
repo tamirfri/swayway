@@ -1,0 +1,90 @@
+package com.swayway.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class HistoryModelsTest {
+    @Test
+    fun groupsSamplesByLocalDayAndMarksIntervalExtremes() {
+        val zoneId = ZoneId.of("Asia/Jerusalem")
+        val fastest = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)
+        val slowest = routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100)
+        val middle = routeSample("2026-05-20T06:15:00Z", durationSeconds = 1_800)
+
+        val days = History(listOf(fastest, slowest, middle)).summaries(zoneId)
+
+        assertEquals(1, days.size)
+        val interval = days.single().intervals.single()
+        assertEquals(fastest, interval.fastestSample)
+        assertEquals(slowest, interval.slowestSample)
+        assertTrue(interval.isFastest(fastest))
+        assertTrue(interval.isSlowest(slowest))
+        assertFalse(interval.isFastest(middle))
+        assertFalse(interval.isSlowest(middle))
+    }
+
+    @Test
+    fun keepsFastestAndSlowestSeparatePerInterval() {
+        val zoneId = ZoneId.of("Asia/Jerusalem")
+        val homeToWorkFastest = routeSample(
+            timestamp = "2026-05-20T06:05:00Z",
+            durationSeconds = 1_500,
+            originName = "Home",
+            destinationName = "Work"
+        )
+        val homeToWorkSlowest = routeSample(
+            timestamp = "2026-05-20T06:10:00Z",
+            durationSeconds = 2_100,
+            originName = "Home",
+            destinationName = "Work"
+        )
+        val workToHomeOnlySample = routeSample(
+            timestamp = "2026-05-20T14:10:00Z",
+            durationSeconds = 3_000,
+            originName = "Work",
+            destinationName = "Home"
+        )
+
+        val intervals = History(
+            listOf(homeToWorkFastest, homeToWorkSlowest, workToHomeOnlySample)
+        ).summaries(zoneId).single().intervals
+
+        assertEquals(2, intervals.size)
+        val homeToWork = intervals.single { it.label == "Home -> Work" }
+        val workToHome = intervals.single { it.label == "Work -> Home" }
+        assertTrue(homeToWork.isFastest(homeToWorkFastest))
+        assertTrue(homeToWork.isSlowest(homeToWorkSlowest))
+        assertTrue(workToHome.isFastest(workToHomeOnlySample))
+        assertTrue(workToHome.isSlowest(workToHomeOnlySample))
+    }
+
+    @Test
+    fun exportsAndReadsJsonl() {
+        val history = History(
+            samples = listOf(
+                routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500),
+                routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100)
+            )
+        )
+
+        assertEquals(history, History.fromJsonl(history.toJsonl()))
+    }
+
+    private fun routeSample(
+        timestamp: String,
+        durationSeconds: Int,
+        originName: String = "Home",
+        destinationName: String = "Work"
+    ): RouteSample {
+        return RouteSample(
+            timestamp = Instant.parse(timestamp).toEpochMilli(),
+            durationSeconds = durationSeconds,
+            originName = originName,
+            destinationName = destinationName
+        )
+    }
+}

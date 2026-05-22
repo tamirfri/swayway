@@ -1,0 +1,33 @@
+package com.swayway.api.telegram
+
+import retrofit2.http.Body
+import retrofit2.http.POST
+import retrofit2.http.Query
+import retrofit2.http.Url
+
+interface TelegramApi {
+    @POST
+    suspend fun getMe(
+        @Url url: String
+    ): TelegramResponse<TelegramUser>
+
+    @POST
+    suspend fun sendMessage(
+        @Url url: String,
+        @Body request: SendMessageRequest
+    ): TelegramResponse<Message>
+
+    @POST
+    suspend fun pinChatMessage(
+        @Url url: String,
+        @Query("chat_id") chatId: String,
+        @Query("message_id") messageId: Long,
+        @Query("disable_notification") disableNotification: Boolean = false
+    ): TelegramResponse<Boolean>
+}
+
+fun telegramMethodUrl(token: String, method: String): String {
+    require(token.isNotBlank()) { "Telegram bot token must not be blank" }
+    require(method.matches(Regex("[A-Za-z0-9_]+"))) { "Telegram method name is invalid" }
+    return "https://api.telegram.org/bot${token.trim()}/$method"
+}
