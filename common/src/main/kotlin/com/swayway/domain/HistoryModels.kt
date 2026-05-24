@@ -28,7 +28,14 @@ data class RouteSample(
 data class History(
     val samples: List<RouteSample> = emptyList(),
 ) {
-    fun toJsonl(): String = samples.joinToString("\n") { Json.encodeToString(it) }
+    // Newest-first matches the in-app ordering and the conventional log shape.
+    // Pinning the sort here means the export stays deterministic regardless of
+    // how the producer assembled `samples` (Room ORDER BY today; future merges,
+    // tests, or filtered subsets tomorrow).
+    fun toJsonl(): String =
+        samples
+            .sortedByDescending { it.timestamp }
+            .joinToString("\n") { Json.encodeToString(it) }
 
     fun summaries(zoneId: ZoneId = ZoneId.systemDefault()): List<RouteHistoryDay> =
         samples

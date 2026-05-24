@@ -103,17 +103,28 @@ class HistoryModelsTest {
     }
 
     @Test
-    fun exportsAndReadsJsonl() {
-        val history =
+    fun toJsonlEmitsSamplesNewestFirstRegardlessOfInputOrder() {
+        val older = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)
+        val newer = routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100)
+
+        // Producer puts them in arbitrary order; export must be deterministic.
+        val exported = History(samples = listOf(older, newer)).toJsonl()
+        assertEquals(History(samples = listOf(newer, older)), History.fromJsonl(exported))
+    }
+
+    @Test
+    fun jsonlRoundTripIsStableAfterSorting() {
+        val sortedHistory =
             History(
                 samples =
                     listOf(
-                        routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500),
                         routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100),
+                        routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500),
                     ),
             )
 
-        assertEquals(history, History.fromJsonl(history.toJsonl()))
+        // Already newest-first → toJsonl + fromJsonl is identity.
+        assertEquals(sortedHistory, History.fromJsonl(sortedHistory.toJsonl()))
     }
 
     private fun routeSample(

@@ -6,6 +6,7 @@ import com.swayway.domain.History
 import com.swayway.domain.RouteSample
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 class RouteHistoryRepository(
@@ -20,6 +21,12 @@ class RouteHistoryRepository(
         dao
             .observeSamples()
             .map { entities -> History(entities.map { it.toDomain() }) }
+            // Room re-emits on every transaction touching route_samples, even
+            // when the result list is identical. Without distinctUntilChanged,
+            // every CommuteWorker addSample triggers a recomposition for every
+            // history-watching screen even if observers can't tell the
+            // difference. data class equality on History is structural.
+            .distinctUntilChanged()
             .catch { e ->
                 Log.e(TAG, "history flow failed; emitting empty", e)
                 emit(History())
