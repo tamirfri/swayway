@@ -40,13 +40,3 @@ fun String.toGoogleDurationOrNull(): Duration? {
     val seconds = removeSuffix("s").toDoubleOrNull() ?: return null
     return seconds.seconds
 }
-
-private fun Duration.coerceIn(
-    minimumValue: Duration,
-    maximumValue: Duration,
-): Duration =
-    when {
-        this < minimumValue -> minimumValue
-        this > maximumValue -> maximumValue
-        else -> this
-    }

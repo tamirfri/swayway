@@ -1,5 +1,6 @@
 package com.swayway.domain
 
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
@@ -50,5 +51,17 @@ class AdaptiveSamplerTest {
     ) {
         val expected: Duration? = expectedMillis?.milliseconds
         assertEquals(expected, input.toGoogleDurationOrNull())
+    }
+
+    @Test
+    fun preservesSubSecondGranularityInClampedDelays() {
+        // Google Routes responses can return fractional-second durations
+        // (e.g. "1890.5s"); the sampler must not floor sub-second components
+        // when the rawDelay falls between minDelay and maxDelay.
+        val routeDuration = 1890.seconds + 500.milliseconds
+        val threshold = 1800.seconds
+
+        val expected = 90.seconds + 500.milliseconds
+        assertEquals(expected, sampler.calculateNextDelay(routeDuration, threshold))
     }
 }
