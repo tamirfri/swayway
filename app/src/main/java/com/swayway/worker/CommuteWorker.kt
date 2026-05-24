@@ -17,8 +17,10 @@ import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AdaptiveSampler
+import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.RouteSample
+import com.swayway.domain.alertDecision
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
 import kotlinx.coroutines.CancellationException
@@ -139,27 +141,35 @@ class CommuteWorker(
         durationSeconds: Int?,
         telegramToken: String,
     ) {
-        val chatId = config.telegramChatId
-        if (chatId.isNullOrBlank() || durationSeconds == null) return
-        val thresholdSeconds = config.alertThresholdMinutes * 60
-        if (durationSeconds > thresholdSeconds) return
-
-        // Suppress repeats: don't fire if we alerted within the cooldown window.
-        // Crude but prevents the every-cycle Telegram spam the brief warns about.
         val now = System.currentTimeMillis()
-        val cooldownMillis = config.alertCooldownMinutes.toLong() * 60_000L
-        val lastAlertedAt = config.lastAlertAtEpochMillis
-        if (lastAlertedAt != null && now - lastAlertedAt < cooldownMillis) {
-            Log.d(TAG, "Within cooldown ($cooldownMillis ms); skipping alert")
-            return
-        }
+        val decision = config.alertDecision(durationSeconds = durationSeconds, nowEpochMillis = now)
+        when (decision) {
+            is AlertDecision.NotConfigured, AlertDecision.AboveThreshold -> {
+                return
+            }
 
-        val durationMinutes = durationSeconds / 60
-        val message = "Commute is now $durationMinutes minutes"
+            is AlertDecision.Suppressed -> {
+                Log.d(TAG, "Within cooldown (${decision.sinceLastAlertMillis} ms since last); skipping alert")
+                return
+            }
+
+            is AlertDecision.Send -> {
+                sendAndPin(decision = decision, config = config, now = now, telegramToken = telegramToken)
+            }
+        }
+    }
+
+    private suspend fun sendAndPin(
+        decision: AlertDecision.Send,
+        config: AppConfig,
+        now: Long,
+        telegramToken: String,
+    ) {
+        val message = "Commute is now ${decision.durationMinutes} minutes"
         val response =
             telegramApi.sendMessage(
                 url = telegramMethodUrl(telegramToken, "sendMessage"),
-                request = SendMessageRequest(chatId, message),
+                request = SendMessageRequest(decision.chatId, message),
             )
 
         val messageResult = response.result
@@ -168,7 +178,7 @@ class CommuteWorker(
             try {
                 telegramApi.pinChatMessage(
                     url = telegramMethodUrl(telegramToken, "pinChatMessage"),
-                    chatId = chatId,
+                    chatId = decision.chatId,
                     messageId = messageResult.message_id,
                     disableNotification = true,
                 )
