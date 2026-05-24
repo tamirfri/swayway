@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
@@ -23,9 +24,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Location
@@ -126,6 +132,23 @@ fun LocationSection(
     location: Location?,
     onLocationChanged: (Location) -> Unit,
 ) {
+    // Hold raw text for each field locally so the user can type intermediate
+    // values like "-", "34.", or "-33.85" without the field snapping back to
+    // the last fully-parsed double. We only emit a domain Location when all
+    // three fields are complete and parse cleanly — partial states stay here,
+    // never flowing into AppConfig (which couldn't represent NaN coords
+    // anyway, since kotlinx.serialization Json rejects special floats).
+    var nameText by remember(location) { mutableStateOf(location?.name.orEmpty()) }
+    var latText by remember(location) { mutableStateOf(location?.latitude?.toString().orEmpty()) }
+    var lonText by remember(location) { mutableStateOf(location?.longitude?.toString().orEmpty()) }
+
+    fun emitIfComplete() {
+        val lat = latText.toDoubleOrNull() ?: return
+        val lon = lonText.toDoubleOrNull() ?: return
+        if (nameText.isBlank()) return
+        onLocationChanged(Location(latitude = lat, longitude = lon, name = nameText))
+    }
+
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null)
@@ -140,8 +163,11 @@ fun LocationSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = location?.name ?: "",
-            onValueChange = { onLocationChanged(location?.copy(name = it) ?: Location(0.0, 0.0, it)) },
+            value = nameText,
+            onValueChange = {
+                nameText = it
+                emitIfComplete()
+            },
             label = { Text("Name") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -151,27 +177,27 @@ fun LocationSection(
 
         Row {
             OutlinedTextField(
-                value = location?.latitude?.toString() ?: "",
+                value = latText,
                 onValueChange = {
-                    it.toDoubleOrNull()?.let { lat ->
-                        onLocationChanged(location?.copy(latitude = lat) ?: Location(lat, 0.0))
-                    }
+                    latText = it
+                    emitIfComplete()
                 },
                 label = { Text("Latitude") },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedTextField(
-                value = location?.longitude?.toString() ?: "",
+                value = lonText,
                 onValueChange = {
-                    it.toDoubleOrNull()?.let { lon ->
-                        onLocationChanged(location?.copy(longitude = lon) ?: Location(0.0, lon))
-                    }
+                    lonText = it
+                    emitIfComplete()
                 },
                 label = { Text("Longitude") },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         }
     }

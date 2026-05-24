@@ -67,4 +67,14 @@ class SetupReadinessTest {
     fun completeSetupHasNoMissingRequirements() {
         assertEquals(emptyList(), readyConfig.missingSetupRequirements(readySecrets))
     }
+
+    @Test
+    fun nullIslandCoordinatesAreRejectedAsHalfFilled() {
+        assertEquals(
+            listOf(SetupRequirement.HomeAndWork),
+            readyConfig
+                .copy(workLocation = Location(0.0, 0.0, "Work"))
+                .missingSetupRequirements(readySecrets),
+        )
+    }
 }

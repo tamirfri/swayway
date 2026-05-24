@@ -29,4 +29,8 @@ fun Location?.isReadyPlace(): Boolean =
     this != null &&
         latitude in -90.0..90.0 &&
         longitude in -180.0..180.0 &&
+        // Reject the (0,0) sentinel ConfigScreen produces when the user fills
+        // a name before entering coordinates. A real commute is never to
+        // Null Island, and accepting (0,0) lets half-filled places pass setup.
+        !(latitude == 0.0 && longitude == 0.0) &&
         name.isNotBlank()
