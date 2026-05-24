@@ -34,9 +34,9 @@ fun SwayWayNavHost(
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val secrets by viewModel.secrets.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
-    val secrets = viewModel.getSecrets()
     val openKeys = {
         backStack.clear()
         backStack.add(Route.Settings)
