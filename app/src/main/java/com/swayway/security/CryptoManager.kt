@@ -2,6 +2,8 @@ package com.swayway.security
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Log
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -14,10 +16,11 @@ class CryptoManager {
             load(null)
         }
 
-    private fun getKey(): SecretKey {
-        val existingKey = keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry
-        return existingKey?.secretKey ?: createKey()
-    }
+    private fun getKey(): SecretKey =
+        synchronized(KEY_LOCK) {
+            val existingKey = keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry
+            existingKey?.secretKey ?: createKey()
+        }
 
     private fun createKey(): SecretKey =
         KeyGenerator
@@ -56,17 +59,29 @@ class CryptoManager {
 
     fun decrypt(encryptedBase64: String): String? {
         if (encryptedBase64.isEmpty()) return null
-        val combined = android.util.Base64.decode(encryptedBase64, android.util.Base64.DEFAULT)
-        val iv = combined.copyOfRange(0, 12)
-        val encryptedBytes = combined.copyOfRange(12, combined.size)
-        return String(getDecryptCipherForIv(iv).doFinal(encryptedBytes))
+        return try {
+            val combined = android.util.Base64.decode(encryptedBase64, android.util.Base64.DEFAULT)
+            if (combined.size < IV_BYTES) return null
+            val iv = combined.copyOfRange(0, IV_BYTES)
+            val encryptedBytes = combined.copyOfRange(IV_BYTES, combined.size)
+            String(getDecryptCipherForIv(iv).doFinal(encryptedBytes))
+        } catch (e: GeneralSecurityException) {
+            Log.w(TAG, "Failed to decrypt secret; key may have been invalidated", e)
+            null
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Failed to decode encrypted secret", e)
+            null
+        }
     }
 
     companion object {
+        private const val TAG = "CryptoManager"
         private const val ALIAS = "secret_key"
         private const val ALGORITHM = KeyProperties.KEY_ALGORITHM_AES
         private const val BLOCK_MODE = KeyProperties.BLOCK_MODE_GCM
         private const val PADDING = KeyProperties.ENCRYPTION_PADDING_NONE
         private const val TRANSFORMATION = "$ALGORITHM/$BLOCK_MODE/$PADDING"
+        private const val IV_BYTES = 12
+        private val KEY_LOCK = Any()
     }
 }
