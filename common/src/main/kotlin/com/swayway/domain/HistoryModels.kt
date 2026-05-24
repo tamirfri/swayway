@@ -73,11 +73,17 @@ data class RouteHistoryInterval(
     val label: String,
     val samples: List<RouteSample>,
 ) {
-    val fastestSample: RouteSample? = samples.minByOrNull { it.durationSeconds }
-    val slowestSample: RouteSample? = samples.maxByOrNull { it.durationSeconds }
+    private val fastestDurationSeconds = samples.minOfOrNull { it.durationSeconds }
+    private val slowestDurationSeconds = samples.maxOfOrNull { it.durationSeconds }
 
-    private val fastestDurationSeconds = fastestSample?.durationSeconds
-    private val slowestDurationSeconds = slowestSample?.durationSeconds
+    // All samples tied at the fastest/slowest duration. Spec: "If multiple
+    // samples tie for fastest or slowest, highlight every tied sample."
+    val fastestSamples: List<RouteSample> =
+        fastestDurationSeconds?.let { fastest -> samples.filter { it.durationSeconds == fastest } }
+            ?: emptyList()
+    val slowestSamples: List<RouteSample> =
+        slowestDurationSeconds?.let { slowest -> samples.filter { it.durationSeconds == slowest } }
+            ?: emptyList()
 
     fun isFastest(sample: RouteSample): Boolean = fastestDurationSeconds != null && sample.durationSeconds == fastestDurationSeconds
 

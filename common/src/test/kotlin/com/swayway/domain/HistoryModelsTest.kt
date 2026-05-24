@@ -19,12 +19,48 @@ class HistoryModelsTest {
 
         assertEquals(1, days.size)
         val interval = days.single().intervals.single()
-        assertEquals(fastest, interval.fastestSample)
-        assertEquals(slowest, interval.slowestSample)
+        assertEquals(listOf(fastest), interval.fastestSamples)
+        assertEquals(listOf(slowest), interval.slowestSamples)
         assertTrue(interval.isFastest(fastest))
         assertTrue(interval.isSlowest(slowest))
         assertFalse(interval.isFastest(middle))
         assertFalse(interval.isSlowest(middle))
+    }
+
+    @Test
+    fun fastestAndSlowestExposeEveryTiedSample() {
+        val zoneId = ZoneId.of("Asia/Jerusalem")
+        val firstFastest = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)
+        val secondFastest = routeSample("2026-05-20T06:07:00Z", durationSeconds = 1_500)
+        val slow = routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100)
+
+        val interval =
+            History(listOf(firstFastest, secondFastest, slow))
+                .summaries(zoneId)
+                .single()
+                .intervals
+                .single()
+
+        // Both fastest samples are surfaced — spec: highlight every tied sample.
+        assertEquals(setOf(firstFastest, secondFastest), interval.fastestSamples.toSet())
+        assertEquals(listOf(slow), interval.slowestSamples)
+    }
+
+    @Test
+    fun singleSampleIntervalSurfacesItAsBothFastestAndSlowest() {
+        val zoneId = ZoneId.of("Asia/Jerusalem")
+        val solo = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_800)
+
+        val interval =
+            History(listOf(solo))
+                .summaries(zoneId)
+                .single()
+                .intervals
+                .single()
+
+        // Single sample is both extremes — spec: show both labels.
+        assertEquals(listOf(solo), interval.fastestSamples)
+        assertEquals(listOf(solo), interval.slowestSamples)
     }
 
     @Test

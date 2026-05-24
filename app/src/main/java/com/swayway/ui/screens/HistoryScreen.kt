@@ -129,29 +129,47 @@ fun IntervalSummary(
     interval: RouteHistoryInterval,
     timeFormat: SimpleDateFormat,
 ) {
-    Row(
+    // When every sample shares one duration (or there is exactly one sample),
+    // every fastest entry is also a slowest entry. Spec: show both labels
+    // rather than collapsing to a single color.
+    val durationsCollapse =
+        interval.fastestSamples.isNotEmpty() &&
+            interval.fastestSamples == interval.slowestSamples
+    val fastestColor = Color(0xFF1B5E20)
+    val slowestColor = MaterialTheme.colorScheme.error
+
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        interval.fastestSample?.let { sample ->
-            IntervalExtremeText(
-                sample = sample,
-                timeFormat = timeFormat,
-                color = Color(0xFF1B5E20),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        interval.slowestSample?.takeUnless { it == interval.fastestSample }?.let { sample ->
-            Spacer(modifier = Modifier.width(12.dp))
-            IntervalExtremeText(
-                sample = sample,
-                timeFormat = timeFormat,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.weight(1f),
-            )
+        if (durationsCollapse) {
+            interval.fastestSamples.forEach { sample ->
+                IntervalExtremeText(
+                    sample = sample,
+                    timeFormat = timeFormat,
+                    label = "Fastest + Slowest",
+                    color = fastestColor,
+                )
+            }
+        } else {
+            interval.fastestSamples.forEach { sample ->
+                IntervalExtremeText(
+                    sample = sample,
+                    timeFormat = timeFormat,
+                    label = "Fastest",
+                    color = fastestColor,
+                )
+            }
+            interval.slowestSamples.forEach { sample ->
+                IntervalExtremeText(
+                    sample = sample,
+                    timeFormat = timeFormat,
+                    label = "Slowest",
+                    color = slowestColor,
+                )
+            }
         }
     }
 }
@@ -160,12 +178,12 @@ fun IntervalSummary(
 fun IntervalExtremeText(
     sample: RouteSample,
     timeFormat: SimpleDateFormat,
+    label: String,
     color: Color,
-    modifier: Modifier = Modifier,
 ) {
     Text(
-        text = "${timeFormat.format(Date(sample.timestamp))} · ${sample.durationSeconds.formatDuration()}",
-        modifier = modifier,
+        text = "$label · ${timeFormat.format(Date(sample.timestamp))} · ${sample.durationSeconds.formatDuration()}",
+        modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodyMedium,
         color = color,
         fontWeight = FontWeight.Bold,
@@ -180,9 +198,11 @@ fun SampleItem(
     isSlowest: Boolean = false,
 ) {
     val isDelayed = sample.delaySeconds > 300 // More than 5 mins
+    // When a sample is both fastest and slowest in its interval (single sample
+    // or all-tied), keep the green tint and let the row label carry the dual
+    // designation — the spec calls for visible duality, not a neutral color.
     val highlightColor =
         when {
-            isFastest && isSlowest -> MaterialTheme.colorScheme.surfaceVariant
             isFastest -> Color(0xFFE8F5E9)
             isSlowest -> Color(0xFFFFEBEE)
             else -> MaterialTheme.colorScheme.surfaceVariant
