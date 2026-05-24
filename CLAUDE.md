@@ -241,6 +241,38 @@ Credential-gated integration tests in `common/` (run only with explicit env opt-
 
 Network and credential tests must stay guarded behind explicit environment variables. They must never run by accident.
 
+## Verification on real devices
+
+`adb install` to the user's actual phone is fine for handing them a build to try. **Do not** run anything on that phone that exercises real production state for verification:
+
+- Don't trigger `CommuteWorker` against the user's real Google Routes API key — every check burns billable quota; a verification loop can drain it fast.
+- Don't drive the Telegram setup flow end-to-end on the user's real bot token — every test alert sends a real Telegram message to the user's real chat, including pinning.
+- Don't exercise Geofencing or background-location flows on the user's phone for verification — those mutate Android system state that's hard to roll back, and the worker chain can run unobserved after the verification loop ends.
+- Don't run instrumented tests against the user's phone — they share the real DataStore + SharedPreferences + Keystore + Room database. A test wipe will erase the user's saved settings and bot config.
+
+Production-state verification belongs on the **managed-device emulator** with a sandboxed DataStore/Keystore/Room and a Telegram test bot. Foreground manual smoke (open app, browse screens, look at Dashboard) on the user's phone without toggling monitoring or saving secrets is fine.
+
+## Project rules
+
+These are project rules — they apply to every contributor and live here in CLAUDE.md, not in agent-private memory. Memory is reserved for genuine agent calibration ("how I as an agent talk to this user"), not durable rules about how the project is built.
+
+### When initializing or auditing CLAUDE.md, preserve curated grounding references
+
+Don't drop the "Context7 library IDs" or "Source links" sections as "URLs rot" or "future Claude can find these." They directly serve the **Grounded** value. The IDs save a `resolve-library-id` round trip every session — they're project-specific cache, not generic workflow. The source links are the curated "where to RTFM first" list for this app's surface area (Telegram Bot API, Google Routes, Geofencing) with explicit warnings like "do not use `/tdlib/telegram-bot-api`." Stale-URL risk is handled by the protocol: re-resolve and update in the same change.
+
+### YAML lists with leading-`:` values must use block form
+
+Pre-commit's YAML parser sees `:` at the start of a flow-sequence element as starting a mapping and refuses to load the file. `pretty-format-yaml` strips redundant quotes, so `args: [--quiet, ":app:lintDebug"]` flips back to broken on every save. Resolutions, in order:
+
+1. **Avoid the leading `:` entirely.** For Gradle in pre-commit, prefer the unqualified task name (`lintDebug`) over the qualified path (`:app:lintDebug`). Gradle scopes by subproject when invoked from there. Identical behavior in single-Android-module repos, cleaner config.
+2. **If a leading `:` is unavoidable**, use **block** sequence form so `-` disambiguates the value as a string:
+   ```yaml
+   args:
+   - --quiet
+   - ":app:lintDebug"
+   ```
+3. Same trap applies to GitHub Actions `with:` blocks.
+
 ## Conventions
 
 - Package namespace is `com.swayway` everywhere. `app/` is `applicationId = "com.swayway"`, `namespace = "com.swayway"`.
