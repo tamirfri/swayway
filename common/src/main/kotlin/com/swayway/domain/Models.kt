@@ -18,6 +18,13 @@ data class AppConfig(
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     val alertThresholdMinutes: Int = 30,
+    // Epoch millis of the most recent alert send. Used to suppress duplicate
+    // alerts within `alertCooldownMinutes` of each other. Brief 7.2 step 11
+    // ("suppress repeats until the next watch window") will subsume this once
+    // per-direction watch windows land; until then, this is the minimum
+    // viable suppression that prevents the worker from re-firing every cycle.
+    val lastAlertAtEpochMillis: Long? = null,
+    val alertCooldownMinutes: Int = 30,
 )
 
 data class Secrets(

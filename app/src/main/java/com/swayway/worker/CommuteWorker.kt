@@ -17,11 +17,14 @@ import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AdaptiveSampler
+import com.swayway.domain.AppConfig
 import com.swayway.domain.RouteSample
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 class CommuteWorker(
@@ -37,11 +40,11 @@ class CommuteWorker(
     private val telegramApi = ApiClientFactory.createTelegramApi()
 
     override suspend fun doWork(): Result {
-        Log.d("CommuteWorker", "Worker started")
+        Log.d(TAG, "Worker started")
 
         val config = configRepository.configFlow.first()
         if (!config.isMonitoringEnabled) {
-            Log.d("CommuteWorker", "Monitoring disabled, stopping.")
+            Log.d(TAG, "Monitoring disabled, stopping.")
             return Result.success()
         }
 
@@ -50,104 +53,154 @@ class CommuteWorker(
         val telegramToken = secrets.telegramBotToken
 
         if (googleKey.isNullOrBlank() || telegramToken.isNullOrBlank()) {
-            Log.e("CommuteWorker", "Missing Google Routes API key or Telegram bot token")
+            Log.e(TAG, "Missing Google Routes API key or Telegram bot token")
             return Result.failure()
         }
 
         val home = config.homeLocation ?: return Result.failure()
         val work = config.workLocation ?: return Result.failure()
 
-        try {
-            val request =
-                RoutesRequest(
-                    origin = Waypoint(LocationContainer(LatLng(home.latitude, home.longitude))),
-                    destination = Waypoint(LocationContainer(LatLng(work.latitude, work.longitude))),
+        val duration: kotlin.time.Duration? =
+            try {
+                runRouteCheck(
+                    config = config,
+                    home = home,
+                    work = work,
+                    googleKey = googleKey,
+                    telegramToken = telegramToken,
                 )
-            val response = googleApi.computeRoutes(googleKey, request = request)
-            val route = response.routes.firstOrNull()
-
-            val duration = route?.duration // e.g. "1200s"
-            Log.d("CommuteWorker", "Route duration: $duration")
-
-            if (duration != null) {
-                val durationSeconds = duration.toGoogleDurationOrNull()?.inWholeSeconds?.toInt()
-                val staticDurationSeconds =
-                    route.staticDuration
-                        ?.toGoogleDurationOrNull()
-                        ?.inWholeSeconds
-                        ?.toInt()
-                if (durationSeconds != null) {
-                    routeHistoryRepository.addSample(
-                        RouteSample(
-                            timestamp = System.currentTimeMillis(),
-                            durationSeconds = durationSeconds,
-                            staticDurationSeconds = staticDurationSeconds,
-                            distanceMeters = route.distanceMeters,
-                            originName = home.name,
-                            destinationName = work.name,
-                        ),
-                    )
-                }
-
-                val chatId = config.telegramChatId
-                val thresholdSeconds = config.alertThresholdMinutes * 60
-
-                if (
-                    !chatId.isNullOrBlank() &&
-                    durationSeconds != null &&
-                    durationSeconds <= thresholdSeconds
-                ) {
-                    val durationMinutes = durationSeconds / 60
-                    val message = "Commute is now $durationMinutes minutes"
-                    val response =
-                        telegramApi.sendMessage(
-                            url = telegramMethodUrl(telegramToken, "sendMessage"),
-                            request = SendMessageRequest(chatId, message),
-                        )
-
-                    val messageResult = response.result
-                    if (response.ok && messageResult != null) {
-                        try {
-                            telegramApi.pinChatMessage(
-                                url = telegramMethodUrl(telegramToken, "pinChatMessage"),
-                                chatId = chatId,
-                                messageId = messageResult.message_id,
-                                disableNotification = true,
-                            )
-                        } catch (e: Exception) {
-                            Log.e("CommuteWorker", "Failed to pin message", e)
-                        }
-                    }
-                }
+            } catch (e: CancellationException) {
+                // Honor coroutine cancellation — never schedule successor work
+                // when WorkManager is tearing the worker down.
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Route check failed; rescheduling at maxDelay", e)
+                null
             }
 
-            // Schedule next check
-            val nextDelay =
-                sampler.calculateNextDelay(
-                    routeDuration = duration?.toGoogleDurationOrNull(),
-                    threshold = config.alertThresholdMinutes.minutes,
+        // Always reschedule via AdaptiveSampler — even on failure — so a
+        // transient outage doesn't kill the self-rescheduling chain. Result.retry()
+        // would have used WorkManager's default backoff and bypassed the
+        // configured min/max bounds.
+        scheduleNextCheck(duration = duration, threshold = config.alertThresholdMinutes.minutes)
+        return Result.success()
+    }
+
+    private suspend fun runRouteCheck(
+        config: AppConfig,
+        home: com.swayway.domain.Location,
+        work: com.swayway.domain.Location,
+        googleKey: String,
+        telegramToken: String,
+    ): Duration? {
+        val request =
+            RoutesRequest(
+                origin = Waypoint(LocationContainer(LatLng(home.latitude, home.longitude))),
+                destination = Waypoint(LocationContainer(LatLng(work.latitude, work.longitude))),
+            )
+        val response = googleApi.computeRoutes(googleKey, request = request)
+        val route = response.routes.firstOrNull()
+        val durationString = route?.duration // e.g. "1200s"
+        Log.d(TAG, "Route duration: $durationString")
+        val parsedDuration = durationString?.toGoogleDurationOrNull()
+
+        if (durationString != null) {
+            val durationSeconds = parsedDuration?.inWholeSeconds?.toInt()
+            val staticDurationSeconds =
+                route.staticDuration
+                    ?.toGoogleDurationOrNull()
+                    ?.inWholeSeconds
+                    ?.toInt()
+            if (durationSeconds != null) {
+                routeHistoryRepository.addSample(
+                    RouteSample(
+                        timestamp = System.currentTimeMillis(),
+                        durationSeconds = durationSeconds,
+                        staticDurationSeconds = staticDurationSeconds,
+                        distanceMeters = route.distanceMeters,
+                        originName = home.name,
+                        destinationName = work.name,
+                    ),
                 )
-            Log.d("CommuteWorker", "Scheduling next check in $nextDelay")
+            }
 
-            val nextRequest =
-                OneTimeWorkRequestBuilder<CommuteWorker>()
-                    .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
-                    .build()
+            maybeSendAlert(
+                config = config,
+                durationSeconds = durationSeconds,
+                telegramToken = telegramToken,
+            )
+        }
 
-            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
-                nextRequest,
+        return parsedDuration
+    }
+
+    private suspend fun maybeSendAlert(
+        config: AppConfig,
+        durationSeconds: Int?,
+        telegramToken: String,
+    ) {
+        val chatId = config.telegramChatId
+        if (chatId.isNullOrBlank() || durationSeconds == null) return
+        val thresholdSeconds = config.alertThresholdMinutes * 60
+        if (durationSeconds > thresholdSeconds) return
+
+        // Suppress repeats: don't fire if we alerted within the cooldown window.
+        // Crude but prevents the every-cycle Telegram spam the brief warns about.
+        val now = System.currentTimeMillis()
+        val cooldownMillis = config.alertCooldownMinutes.toLong() * 60_000L
+        val lastAlertedAt = config.lastAlertAtEpochMillis
+        if (lastAlertedAt != null && now - lastAlertedAt < cooldownMillis) {
+            Log.d(TAG, "Within cooldown ($cooldownMillis ms); skipping alert")
+            return
+        }
+
+        val durationMinutes = durationSeconds / 60
+        val message = "Commute is now $durationMinutes minutes"
+        val response =
+            telegramApi.sendMessage(
+                url = telegramMethodUrl(telegramToken, "sendMessage"),
+                request = SendMessageRequest(chatId, message),
             )
 
-            return Result.success()
-        } catch (e: Exception) {
-            Log.e("CommuteWorker", "Error in worker", e)
-            return Result.retry()
+        val messageResult = response.result
+        if (response.ok && messageResult != null) {
+            configRepository.updateConfig(config.copy(lastAlertAtEpochMillis = now))
+            try {
+                telegramApi.pinChatMessage(
+                    url = telegramMethodUrl(telegramToken, "pinChatMessage"),
+                    chatId = chatId,
+                    messageId = messageResult.message_id,
+                    disableNotification = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to pin message", e)
+            }
         }
     }
 
+    private fun scheduleNextCheck(
+        duration: Duration?,
+        threshold: Duration,
+    ) {
+        val nextDelay = sampler.calculateNextDelay(routeDuration = duration, threshold = threshold)
+        Log.d(TAG, "Scheduling next check in $nextDelay")
+
+        val nextRequest =
+            OneTimeWorkRequestBuilder<CommuteWorker>()
+                .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+                .build()
+
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            nextRequest,
+        )
+    }
+
     companion object {
+        private const val TAG = "CommuteWorker"
         const val UNIQUE_WORK_NAME = "commute_check"
     }
 }
