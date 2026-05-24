@@ -2,38 +2,32 @@ package com.swayway.domain
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import kotlin.test.assertEquals
 
 class AppConfigTest {
-
     @Test
-    fun testSerialization() {
-        val config = AppConfig(
-            homeLocation = Location(10.0, 20.0, "Home"),
-            geofenceRadiusMeters = 150f
-        )
-        val jsonString = Json.encodeToString(config)
-        val decodedConfig = Json.decodeFromString<AppConfig>(jsonString)
-
-        assertEquals(config, decodedConfig)
+    fun roundTripsThroughJson() {
+        val config =
+            AppConfig(
+                homeLocation = Location(10.0, 20.0, "Home"),
+                geofenceRadiusMeters = 150f,
+            )
+        assertEquals(config, Json.decodeFromString(Json.encodeToString(config)))
     }
 
-    @Test
-    fun trimsBlankOptionalConfigValuesToNull() {
-        data class TestCase(
-            val input: String,
-            val expected: String?
-        )
-
-        val testCases = listOf(
-            TestCase(input = "", expected = null),
-            TestCase(input = "   ", expected = null),
-            TestCase(input = " 12345 ", expected = "12345")
-        )
-
-        testCases.forEach { tC ->
-            assertEquals(tC.input, tC.expected, tC.input.trimToNull())
-        }
+    @ParameterizedTest
+    @CsvSource(
+        "'',         ",
+        "'   ',      ",
+        "' 12345 ',  '12345'",
+    )
+    fun trimsBlankOptionalConfigValuesToNull(
+        input: String,
+        expected: String?,
+    ) {
+        assertEquals(expected, input.trimToNull())
     }
 }

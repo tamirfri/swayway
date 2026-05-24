@@ -58,21 +58,22 @@ fun DashboardScreen(
     val canToggleMonitoring = isReady || config.isMonitoringEnabled
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
     ) {
         Text(
             text = "SwayWay",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
             text = if (isReady) "Ready to watch your commute." else "Finish setup to start monitoring.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -81,7 +82,7 @@ fun DashboardScreen(
             SetupCard(
                 missingItems = missingItems,
                 onOpenKeys = onOpenKeys,
-                onOpenRoute = onOpenRoute
+                onOpenRoute = onOpenRoute,
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -89,37 +90,40 @@ fun DashboardScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isReady) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                }
-            )
+            colors =
+                CardDefaults.cardColors(
+                    containerColor =
+                        if (isReady) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                ),
         ) {
             Row(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                modifier =
+                    Modifier
+                        .padding(16.dp)
+                        .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = if (config.isMonitoringEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(32.dp),
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (config.isMonitoringEnabled) "Monitoring Active" else "Monitoring Paused",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                     if (!isReady) {
                         Text(
                             text = "Complete setup before turning it on.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -127,7 +131,7 @@ fun DashboardScreen(
                     checked = config.isMonitoringEnabled,
                     modifier = Modifier.testTag("monitoring-switch"),
                     enabled = canToggleMonitoring,
-                    onCheckedChange = onMonitoringToggled
+                    onCheckedChange = onMonitoringToggled,
                 )
             }
         }
@@ -137,14 +141,14 @@ fun DashboardScreen(
         Text(
             text = "Last Check Result",
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.secondary
+            color = MaterialTheme.colorScheme.secondary,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 if (lastSample != null) {
@@ -154,7 +158,7 @@ fun DashboardScreen(
                         Text(
                             text = "${lastSample.durationSeconds / 60} min",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
                         )
                     }
                     if (lastSample.delaySeconds > 0) {
@@ -162,28 +166,29 @@ fun DashboardScreen(
                             text = "+${lastSample.delaySeconds / 60} min delay",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "From: ${lastSample.originName}",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
                         text = "To: ${lastSample.destinationName}",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Info, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isReady) {
-                                "No checks recorded yet."
-                            } else {
-                                "History will appear after setup is complete."
-                            }
+                            text =
+                                if (isReady) {
+                                    "No checks recorded yet."
+                                } else {
+                                    "History will appear after setup is complete."
+                                },
                         )
                     }
                 }
@@ -200,7 +205,7 @@ private fun SetupCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +214,7 @@ private fun SetupCard(
                 Text(
                     text = "Setup needed",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                 )
             }
 
@@ -224,7 +229,7 @@ private fun SetupCard(
             Row {
                 Button(
                     onClick = onOpenKeys,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Rounded.Key, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -233,7 +238,7 @@ private fun SetupCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 OutlinedButton(
                     onClick = onOpenRoute,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Rounded.Map, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -251,13 +256,13 @@ private fun SetupRow(item: SetupRequirement) {
             imageVector = Icons.Rounded.Info,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = item.label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer
+            color = MaterialTheme.colorScheme.onErrorContainer,
         )
     }
     Spacer(modifier = Modifier.height(6.dp))
@@ -268,24 +273,27 @@ private fun SetupRow(item: SetupRequirement) {
 fun DashboardPreview() {
     MaterialTheme {
         DashboardScreen(
-            config = AppConfig(
-                homeLocation = Location(32.0, 34.0, "Home"),
-                workLocation = Location(32.1, 34.1, "Work"),
-                telegramChatId = "123456789",
-                isMonitoringEnabled = true
-            ),
+            config =
+                AppConfig(
+                    homeLocation = Location(32.0, 34.0, "Home"),
+                    workLocation = Location(32.1, 34.1, "Work"),
+                    telegramChatId = "123456789",
+                    isMonitoringEnabled = true,
+                ),
             secrets = Secrets("key", "token"),
-            history = History(
-                samples = listOf(
-                    RouteSample(
-                        timestamp = System.currentTimeMillis(),
-                        durationSeconds = 1500,
-                        staticDurationSeconds = 1200,
-                        originName = "Home",
-                        destinationName = "Work"
-                    )
-                )
-            ),
+            history =
+                History(
+                    samples =
+                        listOf(
+                            RouteSample(
+                                timestamp = System.currentTimeMillis(),
+                                durationSeconds = 1500,
+                                staticDurationSeconds = 1200,
+                                originName = "Home",
+                                destinationName = "Work",
+                            ),
+                        ),
+                ),
             onMonitoringToggled = {},
             onOpenKeys = {},
             onOpenRoute = {},

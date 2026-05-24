@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,24 +33,25 @@ import com.swayway.domain.Location
 @Composable
 fun ConfigScreen(
     config: AppConfig,
-    onConfigChanged: (AppConfig) -> Unit
+    onConfigChanged: (AppConfig) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
     ) {
         Text(
             text = "Route",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
             text = "Set the places SwayWay watches and the threshold that should trigger an alert.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -62,7 +63,7 @@ fun ConfigScreen(
             title = "Home Location",
             icon = Icons.Rounded.Home,
             location = config.homeLocation,
-            onLocationChanged = { onConfigChanged(config.copy(homeLocation = it)) }
+            onLocationChanged = { onConfigChanged(config.copy(homeLocation = it)) },
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -74,7 +75,7 @@ fun ConfigScreen(
             title = "Work Location",
             icon = Icons.Rounded.Work,
             location = config.workLocation,
-            onLocationChanged = { onConfigChanged(config.copy(workLocation = it)) }
+            onLocationChanged = { onConfigChanged(config.copy(workLocation = it)) },
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -85,11 +86,11 @@ fun ConfigScreen(
         Text(
             text = "Thresholds",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Timer, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
@@ -99,7 +100,7 @@ fun ConfigScreen(
             value = config.alertThresholdMinutes.toFloat(),
             onValueChange = { onConfigChanged(config.copy(alertThresholdMinutes = it.toInt())) },
             valueRange = 1f..30f,
-            steps = 29
+            steps = 29,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -113,7 +114,7 @@ fun ConfigScreen(
             value = config.geofenceRadiusMeters,
             onValueChange = { onConfigChanged(config.copy(geofenceRadiusMeters = it)) },
             valueRange = 50f..500f,
-            steps = 45
+            steps = 45,
         )
     }
 }
@@ -123,7 +124,7 @@ fun LocationSection(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     location: Location?,
-    onLocationChanged: (Location) -> Unit
+    onLocationChanged: (Location) -> Unit,
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,10 +133,10 @@ fun LocationSection(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
@@ -143,7 +144,7 @@ fun LocationSection(
             onValueChange = { onLocationChanged(location?.copy(name = it) ?: Location(0.0, 0.0, it)) },
             label = { Text("Name") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            singleLine = true,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -151,26 +152,26 @@ fun LocationSection(
         Row {
             OutlinedTextField(
                 value = location?.latitude?.toString() ?: "",
-                onValueChange = { 
+                onValueChange = {
                     it.toDoubleOrNull()?.let { lat ->
                         onLocationChanged(location?.copy(latitude = lat) ?: Location(lat, 0.0))
                     }
                 },
                 label = { Text("Latitude") },
                 modifier = Modifier.weight(1f),
-                singleLine = true
+                singleLine = true,
             )
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedTextField(
                 value = location?.longitude?.toString() ?: "",
-                onValueChange = { 
+                onValueChange = {
                     it.toDoubleOrNull()?.let { lon ->
                         onLocationChanged(location?.copy(longitude = lon) ?: Location(0.0, lon))
                     }
                 },
                 label = { Text("Longitude") },
                 modifier = Modifier.weight(1f),
-                singleLine = true
+                singleLine = true,
             )
         }
     }

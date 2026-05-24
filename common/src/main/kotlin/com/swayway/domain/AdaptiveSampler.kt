@@ -6,14 +6,17 @@ import kotlin.time.Duration.Companion.seconds
 
 class AdaptiveSampler(
     private val minDelay: Duration = 1.minutes,
-    private val maxDelay: Duration = 10.minutes
+    private val maxDelay: Duration = 10.minutes,
 ) {
     init {
         require(!minDelay.isNegative()) { "minDelay must be non-negative" }
         require(maxDelay >= minDelay) { "maxDelay must be greater than or equal to minDelay" }
     }
 
-    fun calculateNextDelay(routeDuration: Duration?, threshold: Duration): Duration {
+    fun calculateNextDelay(
+        routeDuration: Duration?,
+        threshold: Duration,
+    ): Duration {
         if (routeDuration == null) return maxDelay
 
         val rawDelay = routeDuration - threshold
@@ -22,7 +25,10 @@ class AdaptiveSampler(
         return rawDelay.coerceIn(minDelay, maxDelay)
     }
 
-    fun calculateNextDelayMinutes(durationString: String?, thresholdMinutes: Int): Double {
+    fun calculateNextDelayMinutes(
+        durationString: String?,
+        thresholdMinutes: Int,
+    ): Double {
         val routeDuration = durationString?.toGoogleDurationOrNull()
         return calculateNextDelay(routeDuration, thresholdMinutes.minutes)
             .inWholeSeconds / 60.0
@@ -35,10 +41,12 @@ fun String.toGoogleDurationOrNull(): Duration? {
     return seconds.seconds
 }
 
-private fun Duration.coerceIn(minimumValue: Duration, maximumValue: Duration): Duration {
-    return when {
+private fun Duration.coerceIn(
+    minimumValue: Duration,
+    maximumValue: Duration,
+): Duration =
+    when {
         this < minimumValue -> minimumValue
         this > maximumValue -> maximumValue
         else -> this
     }
-}

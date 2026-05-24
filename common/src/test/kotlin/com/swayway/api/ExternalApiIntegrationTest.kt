@@ -8,43 +8,48 @@ import com.swayway.api.google.Waypoint
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.domain.toGoogleDurationOrNull
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.fail
 import retrofit2.HttpException
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class ExternalApiIntegrationTest {
     @Test
-    fun googleRoutesReturnsTrafficAwareDuration() = runBlocking {
-        val apiKey = requiredNetworkEnv("SWAYWAY_GOOGLE_ROUTES_API_KEY")
-        val response = runExternalCall("Google Routes") {
-            ApiClientFactory.createGoogleRoutesApi().computeRoutes(
-                apiKey = apiKey,
-                request = RoutesRequest(
-                    origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
-                    destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998)))
-                )
-            )
-        }
+    fun googleRoutesReturnsTrafficAwareDuration() =
+        runBlocking {
+            val apiKey = requiredNetworkEnv("SWAYWAY_GOOGLE_ROUTES_API_KEY")
+            val response =
+                runExternalCall("Google Routes") {
+                    ApiClientFactory.createGoogleRoutesApi().computeRoutes(
+                        apiKey = apiKey,
+                        request =
+                            RoutesRequest(
+                                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
+                                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+                            ),
+                    )
+                }
 
-        val route = response.routes.firstOrNull()
-        assertNotNull(route)
-        assertTrue((route?.duration?.toGoogleDurationOrNull()?.inWholeSeconds ?: 0) > 0)
-        assertTrue((route?.distanceMeters ?: 0) > 0)
-    }
+            val route = response.routes.firstOrNull()
+            assertNotNull(route)
+            assertTrue((route?.duration?.toGoogleDurationOrNull()?.inWholeSeconds ?: 0) > 0)
+            assertTrue((route?.distanceMeters ?: 0) > 0)
+        }
 
     @Test
-    fun telegramGetMeValidatesBotToken() = runBlocking {
-        val botToken = requiredNetworkEnv("SWAYWAY_TELEGRAM_BOT_TOKEN")
-        val response = runExternalCall("Telegram getMe") {
-            ApiClientFactory.createTelegramApi().getMe(telegramMethodUrl(botToken, "getMe"))
-        }
+    fun telegramGetMeValidatesBotToken() =
+        runBlocking {
+            val botToken = requiredNetworkEnv("SWAYWAY_TELEGRAM_BOT_TOKEN")
+            val response =
+                runExternalCall("Telegram getMe") {
+                    ApiClientFactory.createTelegramApi().getMe(telegramMethodUrl(botToken, "getMe"))
+                }
 
-        assertTrue(response.ok)
-        assertTrue(response.result?.is_bot == true)
-        assertNotNull(response.result?.id)
-    }
+            assertTrue(response.ok)
+            assertTrue(response.result?.is_bot == true)
+            assertNotNull(response.result?.id)
+        }
 
     private fun requiredNetworkEnv(name: String): String {
         check(System.getenv("SWAYWAY_RUN_NETWORK_TESTS") == "true") {
@@ -55,7 +60,10 @@ class ExternalApiIntegrationTest {
         return value
     }
 
-    private suspend fun <T> runExternalCall(name: String, call: suspend () -> T): T {
+    private suspend fun <T> runExternalCall(
+        name: String,
+        call: suspend () -> T,
+    ): T {
         try {
             return call()
         } catch (e: HttpException) {
@@ -67,7 +75,5 @@ class ExternalApiIntegrationTest {
         }
     }
 
-    private fun String.redactSecrets(): String {
-        return replace(Regex("bot[0-9]+:[^/\\s]+"), "bot<redacted>")
-    }
+    private fun String.redactSecrets(): String = replace(Regex("bot[0-9]+:[^/\\s]+"), "bot<redacted>")
 }

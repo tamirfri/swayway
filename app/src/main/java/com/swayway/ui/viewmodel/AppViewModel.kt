@@ -20,14 +20,15 @@ import java.io.File
 class AppViewModel(
     private val configRepository: ConfigRepository,
     private val secretRepository: SecretRepository,
-    private val routeHistoryRepository: RouteHistoryRepository
+    private val routeHistoryRepository: RouteHistoryRepository,
 ) : ViewModel() {
+    val config: StateFlow<AppConfig> =
+        configRepository.configFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppConfig())
 
-    val config: StateFlow<AppConfig> = configRepository.configFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppConfig())
-
-    val history: StateFlow<History> = routeHistoryRepository.historyFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), History())
+    val history: StateFlow<History> =
+        routeHistoryRepository.historyFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), History())
 
     fun updateConfig(newConfig: AppConfig) {
         viewModelScope.launch {
@@ -40,25 +41,28 @@ class AppViewModel(
     fun saveSecrets(secrets: Secrets) {
         secretRepository.saveSecrets(secrets)
     }
-    
+
     fun exportHistory(context: Context) {
         viewModelScope.launch {
             val historyJsonl = routeHistoryRepository.exportJsonl()
             val filename = "swayway_history_${System.currentTimeMillis()}.jsonl"
             val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-            val exportFile = File(exportDir, filename).apply {
-                writeText(historyJsonl)
-            }
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                exportFile
-            )
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            val exportFile =
+                File(exportDir, filename).apply {
+                    writeText(historyJsonl)
+                }
+            val uri =
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    exportFile,
+                )
+            val sendIntent =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
             context.startActivity(Intent.createChooser(sendIntent, "Export route history JSONL"))
         }
     }

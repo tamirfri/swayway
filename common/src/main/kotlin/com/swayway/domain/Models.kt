@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class Location(
     val latitude: Double,
     val longitude: Double,
-    val name: String = ""
+    val name: String = "",
 )
 
 @Serializable
@@ -17,14 +17,12 @@ data class AppConfig(
     val checkIntervalMinutes: Int = 15,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
-    val alertThresholdMinutes: Int = 30
+    val alertThresholdMinutes: Int = 30,
 )
 
 data class Secrets(
     val googleRoutesApiKey: String? = null,
-    val telegramBotToken: String? = null
+    val telegramBotToken: String? = null,
 )
 
-fun String.trimToNull(): String? {
-    return trim().takeIf { it.isNotEmpty() }
-}
+fun String.trimToNull(): String? = trim().takeIf { it.isNotEmpty() }

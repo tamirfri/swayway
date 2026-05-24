@@ -11,7 +11,6 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SecretRepositoryTest {
-
     private lateinit var secretRepository: SecretRepository
 
     @Before
@@ -24,10 +23,11 @@ class SecretRepositoryTest {
 
     @Test
     fun testSaveAndGetSecrets() {
-        val testSecrets = Secrets(
-            googleRoutesApiKey = "test_google_key",
-            telegramBotToken = "test_telegram_token"
-        )
+        val testSecrets =
+            Secrets(
+                googleRoutesApiKey = "test_google_key",
+                telegramBotToken = "test_telegram_token",
+            )
 
         secretRepository.saveSecrets(testSecrets)
 

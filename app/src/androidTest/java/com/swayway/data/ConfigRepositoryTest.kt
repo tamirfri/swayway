@@ -13,7 +13,6 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ConfigRepositoryTest {
-
     private lateinit var configRepository: ConfigRepository
 
     @Before
@@ -23,20 +22,22 @@ class ConfigRepositoryTest {
     }
 
     @Test
-    fun testUpdateAndGetConfig() = runBlocking {
-        val testConfig = AppConfig(
-            homeLocation = Location(37.7749, -122.4194, "San Francisco"),
-            workLocation = Location(37.3382, -122.0838, "Mountain View"),
-            geofenceRadiusMeters = 200f,
-            checkIntervalMinutes = 30,
-            isMonitoringEnabled = true,
-            telegramChatId = "123456789"
-        )
+    fun testUpdateAndGetConfig() =
+        runBlocking {
+            val testConfig =
+                AppConfig(
+                    homeLocation = Location(37.7749, -122.4194, "San Francisco"),
+                    workLocation = Location(37.3382, -122.0838, "Mountain View"),
+                    geofenceRadiusMeters = 200f,
+                    checkIntervalMinutes = 30,
+                    isMonitoringEnabled = true,
+                    telegramChatId = "123456789",
+                )
 
-        configRepository.updateConfig(testConfig)
+            configRepository.updateConfig(testConfig)
 
-        val retrievedConfig = configRepository.configFlow.first()
+            val retrievedConfig = configRepository.configFlow.first()
 
-        assertEquals(testConfig, retrievedConfig)
-    }
+            assertEquals(testConfig, retrievedConfig)
+        }
 }

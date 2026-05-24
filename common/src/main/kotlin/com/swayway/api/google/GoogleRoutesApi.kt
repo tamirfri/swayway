@@ -9,6 +9,6 @@ interface GoogleRoutesApi {
     suspend fun computeRoutes(
         @Header("X-Goog-Api-Key") apiKey: String,
         @Header("X-Goog-FieldMask") fieldMask: String = "routes.duration,routes.distanceMeters,routes.staticDuration",
-        @Body request: RoutesRequest
+        @Body request: RoutesRequest,
     ): RoutesResponse
 }

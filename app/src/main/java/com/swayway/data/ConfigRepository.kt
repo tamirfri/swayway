@@ -12,22 +12,24 @@ import kotlinx.serialization.json.Json
 
 private val Context.dataStore by preferencesDataStore(name = "config")
 
-class ConfigRepository(private val context: Context) {
-
+class ConfigRepository(
+    private val context: Context,
+) {
     private val configKey = stringPreferencesKey("app_config")
 
-    val configFlow: Flow<AppConfig> = context.dataStore.data.map { preferences ->
-        val jsonString = preferences[configKey]
-        if (jsonString != null) {
-            try {
-                Json.decodeFromString<AppConfig>(jsonString)
-            } catch (e: Exception) {
+    val configFlow: Flow<AppConfig> =
+        context.dataStore.data.map { preferences ->
+            val jsonString = preferences[configKey]
+            if (jsonString != null) {
+                try {
+                    Json.decodeFromString<AppConfig>(jsonString)
+                } catch (e: Exception) {
+                    AppConfig()
+                }
+            } else {
                 AppConfig()
             }
-        } else {
-            AppConfig()
         }
-    }
 
     suspend fun updateConfig(config: AppConfig) {
         context.dataStore.edit { preferences ->

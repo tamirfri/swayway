@@ -15,7 +15,7 @@ data class RouteSample(
     val staticDurationSeconds: Int? = null,
     val distanceMeters: Int? = null,
     val originName: String = "",
-    val destinationName: String = ""
+    val destinationName: String = "",
 ) {
     val delaySeconds: Int
         get() = staticDurationSeconds?.let { durationSeconds - it } ?: 0
@@ -26,40 +26,38 @@ data class RouteSample(
 
 @Serializable
 data class History(
-    val samples: List<RouteSample> = emptyList()
+    val samples: List<RouteSample> = emptyList(),
 ) {
-    fun toJsonl(): String {
-        return samples.joinToString("\n") { Json.encodeToString(it) }
-    }
+    fun toJsonl(): String = samples.joinToString("\n") { Json.encodeToString(it) }
 
-    fun summaries(zoneId: ZoneId = ZoneId.systemDefault()): List<RouteHistoryDay> {
-        return samples
+    fun summaries(zoneId: ZoneId = ZoneId.systemDefault()): List<RouteHistoryDay> =
+        samples
             .sortedByDescending { it.timestamp }
             .groupBy { it.localDate(zoneId) }
             .map { (date, daySamples) ->
                 RouteHistoryDay(
                     date = date,
-                    intervals = daySamples
-                        .groupBy { it.intervalLabel() }
-                        .map { (label, intervalSamples) ->
-                            RouteHistoryInterval(
-                                label = label,
-                                samples = intervalSamples
-                            )
-                        }
+                    intervals =
+                        daySamples
+                            .groupBy { it.intervalLabel() }
+                            .map { (label, intervalSamples) ->
+                                RouteHistoryInterval(
+                                    label = label,
+                                    samples = intervalSamples,
+                                )
+                            },
                 )
-            }
-            .sortedByDescending { it.date }
-    }
+            }.sortedByDescending { it.date }
 
     companion object {
         fun fromJsonl(jsonl: String): History {
-            val samples = jsonl
-                .lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .map { Json.decodeFromString<RouteSample>(it) }
-                .toList()
+            val samples =
+                jsonl
+                    .lineSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { Json.decodeFromString<RouteSample>(it) }
+                    .toList()
 
             return History(samples)
         }
@@ -68,12 +66,12 @@ data class History(
 
 data class RouteHistoryDay(
     val date: LocalDate,
-    val intervals: List<RouteHistoryInterval>
+    val intervals: List<RouteHistoryInterval>,
 )
 
 data class RouteHistoryInterval(
     val label: String,
-    val samples: List<RouteSample>
+    val samples: List<RouteSample>,
 ) {
     val fastestSample: RouteSample? = samples.minByOrNull { it.durationSeconds }
     val slowestSample: RouteSample? = samples.maxByOrNull { it.durationSeconds }
@@ -81,19 +79,11 @@ data class RouteHistoryInterval(
     private val fastestDurationSeconds = fastestSample?.durationSeconds
     private val slowestDurationSeconds = slowestSample?.durationSeconds
 
-    fun isFastest(sample: RouteSample): Boolean {
-        return fastestDurationSeconds != null && sample.durationSeconds == fastestDurationSeconds
-    }
+    fun isFastest(sample: RouteSample): Boolean = fastestDurationSeconds != null && sample.durationSeconds == fastestDurationSeconds
 
-    fun isSlowest(sample: RouteSample): Boolean {
-        return slowestDurationSeconds != null && sample.durationSeconds == slowestDurationSeconds
-    }
+    fun isSlowest(sample: RouteSample): Boolean = slowestDurationSeconds != null && sample.durationSeconds == slowestDurationSeconds
 }
 
-private fun RouteSample.localDate(zoneId: ZoneId): LocalDate {
-    return Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
-}
+private fun RouteSample.localDate(zoneId: ZoneId): LocalDate = Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
 
-private fun RouteSample.intervalLabel(): String {
-    return "$originName -> $destinationName"
-}
+private fun RouteSample.intervalLabel(): String = "$originName -> $destinationName"

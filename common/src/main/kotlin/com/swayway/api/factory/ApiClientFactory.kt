@@ -9,31 +9,31 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 object ApiClientFactory {
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        coerceInputValues = true
-    }
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
 
     private val contentType = "application/json".toMediaType()
 
     private val defaultClient = OkHttpClient.Builder().build()
 
-    fun createGoogleRoutesApi(client: OkHttpClient = defaultClient): GoogleRoutesApi {
-        return Retrofit.Builder()
+    fun createGoogleRoutesApi(client: OkHttpClient = defaultClient): GoogleRoutesApi =
+        Retrofit
+            .Builder()
             .baseUrl("https://routes.googleapis.com/directions/")
             .client(client)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
             .create(GoogleRoutesApi::class.java)
-    }
 
-    fun createTelegramApi(client: OkHttpClient = defaultClient): TelegramApi {
-        return Retrofit.Builder()
+    fun createTelegramApi(client: OkHttpClient = defaultClient): TelegramApi =
+        Retrofit
+            .Builder()
             .baseUrl("https://api.telegram.org/")
             .client(client)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
             .create(TelegramApi::class.java)
-    }
 }

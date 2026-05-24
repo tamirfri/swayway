@@ -26,9 +26,8 @@ import kotlin.time.Duration.Companion.minutes
 
 class CommuteWorker(
     appContext: Context,
-    workerParams: WorkerParameters
+    workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
-
     private val secretRepository = SecretRepository(appContext)
     private val configRepository = ConfigRepository(appContext)
     private val routeHistoryRepository = RouteHistoryRepository(appContext)
@@ -39,7 +38,7 @@ class CommuteWorker(
 
     override suspend fun doWork(): Result {
         Log.d("CommuteWorker", "Worker started")
-        
+
         val config = configRepository.configFlow.first()
         if (!config.isMonitoringEnabled) {
             Log.d("CommuteWorker", "Monitoring disabled, stopping.")
@@ -59,19 +58,24 @@ class CommuteWorker(
         val work = config.workLocation ?: return Result.failure()
 
         try {
-            val request = RoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(home.latitude, home.longitude))),
-                destination = Waypoint(LocationContainer(LatLng(work.latitude, work.longitude)))
-            )
+            val request =
+                RoutesRequest(
+                    origin = Waypoint(LocationContainer(LatLng(home.latitude, home.longitude))),
+                    destination = Waypoint(LocationContainer(LatLng(work.latitude, work.longitude))),
+                )
             val response = googleApi.computeRoutes(googleKey, request = request)
             val route = response.routes.firstOrNull()
-            
+
             val duration = route?.duration // e.g. "1200s"
             Log.d("CommuteWorker", "Route duration: $duration")
 
             if (duration != null) {
                 val durationSeconds = duration.toGoogleDurationOrNull()?.inWholeSeconds?.toInt()
-                val staticDurationSeconds = route.staticDuration?.toGoogleDurationOrNull()?.inWholeSeconds?.toInt()
+                val staticDurationSeconds =
+                    route.staticDuration
+                        ?.toGoogleDurationOrNull()
+                        ?.inWholeSeconds
+                        ?.toInt()
                 if (durationSeconds != null) {
                     routeHistoryRepository.addSample(
                         RouteSample(
@@ -80,14 +84,14 @@ class CommuteWorker(
                             staticDurationSeconds = staticDurationSeconds,
                             distanceMeters = route.distanceMeters,
                             originName = home.name,
-                            destinationName = work.name
-                        )
+                            destinationName = work.name,
+                        ),
                     )
                 }
 
                 val chatId = config.telegramChatId
                 val thresholdSeconds = config.alertThresholdMinutes * 60
-                
+
                 if (
                     !chatId.isNullOrBlank() &&
                     durationSeconds != null &&
@@ -95,11 +99,12 @@ class CommuteWorker(
                 ) {
                     val durationMinutes = durationSeconds / 60
                     val message = "Commute is now $durationMinutes minutes"
-                    val response = telegramApi.sendMessage(
-                        url = telegramMethodUrl(telegramToken, "sendMessage"),
-                        request = SendMessageRequest(chatId, message)
-                    )
-                    
+                    val response =
+                        telegramApi.sendMessage(
+                            url = telegramMethodUrl(telegramToken, "sendMessage"),
+                            request = SendMessageRequest(chatId, message),
+                        )
+
                     val messageResult = response.result
                     if (response.ok && messageResult != null) {
                         try {
@@ -107,7 +112,7 @@ class CommuteWorker(
                                 url = telegramMethodUrl(telegramToken, "pinChatMessage"),
                                 chatId = chatId,
                                 messageId = messageResult.message_id,
-                                disableNotification = true
+                                disableNotification = true,
                             )
                         } catch (e: Exception) {
                             Log.e("CommuteWorker", "Failed to pin message", e)
@@ -117,20 +122,22 @@ class CommuteWorker(
             }
 
             // Schedule next check
-            val nextDelay = sampler.calculateNextDelay(
-                routeDuration = duration?.toGoogleDurationOrNull(),
-                threshold = config.alertThresholdMinutes.minutes
-            )
+            val nextDelay =
+                sampler.calculateNextDelay(
+                    routeDuration = duration?.toGoogleDurationOrNull(),
+                    threshold = config.alertThresholdMinutes.minutes,
+                )
             Log.d("CommuteWorker", "Scheduling next check in $nextDelay")
-            
-            val nextRequest = OneTimeWorkRequestBuilder<CommuteWorker>()
-                .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
-                .build()
-            
+
+            val nextRequest =
+                OneTimeWorkRequestBuilder<CommuteWorker>()
+                    .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+                    .build()
+
             WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
-                nextRequest
+                nextRequest,
             )
 
             return Result.success()

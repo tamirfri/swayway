@@ -3,7 +3,9 @@ package com.swayway.security
 import android.content.Context
 import com.swayway.domain.Secrets
 
-class SecretRepository(context: Context) {
+class SecretRepository(
+    context: Context,
+) {
     private val sharedPreferences = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
     private val cryptoManager = CryptoManager()
 
@@ -13,7 +15,7 @@ class SecretRepository(context: Context) {
 
         return Secrets(
             googleRoutesApiKey = encryptedGoogleKey?.let { cryptoManager.decrypt(it) },
-            telegramBotToken = encryptedTelegramToken?.let { cryptoManager.decrypt(it) }
+            telegramBotToken = encryptedTelegramToken?.let { cryptoManager.decrypt(it) },
         )
     }
 

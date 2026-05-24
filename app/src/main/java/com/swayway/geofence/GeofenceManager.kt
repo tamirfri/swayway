@@ -10,8 +10,9 @@ import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.swayway.domain.Location
 
-class GeofenceManager(private val context: Context) {
-
+class GeofenceManager(
+    private val context: Context,
+) {
     private val geofencingClient = LocationServices.getGeofencingClient(context)
 
     private val pendingIntent: PendingIntent by lazy {
@@ -20,23 +21,30 @@ class GeofenceManager(private val context: Context) {
             context,
             0,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
     @SuppressLint("MissingPermission")
-    fun addHomeGeofence(location: Location, radiusMeters: Float) {
-        val geofence = Geofence.Builder()
-            .setRequestId(HOME_GEOFENCE_ID)
-            .setCircularRegion(location.latitude, location.longitude, radiusMeters)
-            .setExpirationDuration(Geofence.NEVER_EXPIRE)
-            .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_EXIT)
-            .build()
+    fun addHomeGeofence(
+        location: Location,
+        radiusMeters: Float,
+    ) {
+        val geofence =
+            Geofence
+                .Builder()
+                .setRequestId(HOME_GEOFENCE_ID)
+                .setCircularRegion(location.latitude, location.longitude, radiusMeters)
+                .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_EXIT)
+                .build()
 
-        val request = GeofencingRequest.Builder()
-            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_EXIT)
-            .addGeofence(geofence)
-            .build()
+        val request =
+            GeofencingRequest
+                .Builder()
+                .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_EXIT)
+                .addGeofence(geofence)
+                .build()
 
         geofencingClient.addGeofences(request, pendingIntent).run {
             addOnSuccessListener {

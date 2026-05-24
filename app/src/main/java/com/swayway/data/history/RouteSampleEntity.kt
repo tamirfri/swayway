@@ -19,29 +19,27 @@ data class RouteSampleEntity(
     @ColumnInfo(name = "origin_name")
     val originName: String,
     @ColumnInfo(name = "destination_name")
-    val destinationName: String
+    val destinationName: String,
 ) {
-    fun toDomain(): RouteSample {
-        return RouteSample(
+    fun toDomain(): RouteSample =
+        RouteSample(
             timestamp = timestamp,
             durationSeconds = durationSeconds,
             staticDurationSeconds = staticDurationSeconds,
             distanceMeters = distanceMeters,
             originName = originName,
-            destinationName = destinationName
+            destinationName = destinationName,
         )
-    }
 
     companion object {
-        fun fromDomain(sample: RouteSample): RouteSampleEntity {
-            return RouteSampleEntity(
+        fun fromDomain(sample: RouteSample): RouteSampleEntity =
+            RouteSampleEntity(
                 timestamp = sample.timestamp,
                 durationSeconds = sample.durationSeconds,
                 staticDurationSeconds = sample.staticDurationSeconds,
                 distanceMeters = sample.distanceMeters,
                 originName = sample.originName,
-                destinationName = sample.destinationName
+                destinationName = sample.destinationName,
             )
-        }
     }
 }

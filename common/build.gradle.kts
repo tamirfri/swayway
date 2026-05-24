@@ -15,14 +15,16 @@ kotlin {
     jvmToolchain(11)
 }
 
-val secretsProperties = Properties().apply {
-    val file = rootProject.file("secrets.properties")
-    if (file.exists()) {
-        file.inputStream().use { load(it) }
+val secretsProperties =
+    Properties().apply {
+        val file = rootProject.file("secrets.properties")
+        if (file.exists()) {
+            file.inputStream().use { load(it) }
+        }
     }
-}
 
 tasks.withType<Test> {
+    useJUnitPlatform()
     environment("SWAYWAY_RUN_NETWORK_TESTS", secretsProperties.getProperty("SWAYWAY_RUN_NETWORK_TESTS", "false"))
     environment("SWAYWAY_GOOGLE_ROUTES_API_KEY", secretsProperties.getProperty("SWAYWAY_GOOGLE_ROUTES_API_KEY", ""))
     environment("SWAYWAY_TELEGRAM_BOT_TOKEN", secretsProperties.getProperty("SWAYWAY_TELEGRAM_BOT_TOKEN", ""))
@@ -43,8 +45,11 @@ dependencies {
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.retrofit)
+    api(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx.serialization)
-    implementation(libs.okhttp)
-    testImplementation(libs.junit)
+    api(libs.okhttp)
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.junit.jupiter.params)
+    testRuntimeOnly(libs.junit.jupiter.engine)
 }

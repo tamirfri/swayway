@@ -12,7 +12,10 @@ import com.google.android.gms.location.GeofencingEvent
 import com.swayway.worker.CommuteWorker
 
 class GeofenceReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val event = GeofencingEvent.fromIntent(intent)
         if (event == null) {
             Log.e("GeofenceReceiver", "GeofencingEvent is null")
@@ -36,7 +39,7 @@ class GeofenceReceiver : BroadcastReceiver() {
                     WorkManager.getInstance(context).enqueueUniqueWork(
                         CommuteWorker.UNIQUE_WORK_NAME,
                         ExistingWorkPolicy.REPLACE,
-                        workRequest
+                        workRequest,
                     )
                 }
             }

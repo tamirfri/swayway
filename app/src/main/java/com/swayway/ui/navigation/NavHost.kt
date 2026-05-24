@@ -30,7 +30,7 @@ import com.swayway.ui.viewmodel.AppViewModel
 @Composable
 fun SwayWayNavHost(
     viewModel: AppViewModel,
-    backStack: NavBackStack<NavKey>
+    backStack: NavBackStack<NavKey>,
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
@@ -52,35 +52,35 @@ fun SwayWayNavHost(
         navigationSuiteItems = {
             item(
                 selected = currentKey is Route.Dashboard,
-                onClick = { 
+                onClick = {
                     backStack.clear()
-                    backStack.add(Route.Dashboard) 
+                    backStack.add(Route.Dashboard)
                 },
                 icon = { Icon(Icons.Rounded.Dashboard, contentDescription = null) },
-                label = { Text("Dashboard") }
+                label = { Text("Dashboard") },
             )
             item(
                 selected = currentKey is Route.Config,
                 onClick = openRoute,
                 icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
-                label = { Text("Route") }
+                label = { Text("Route") },
             )
             item(
                 selected = currentKey is Route.History,
-                onClick = { 
+                onClick = {
                     backStack.clear()
-                    backStack.add(Route.History) 
+                    backStack.add(Route.History)
                 },
                 icon = { Icon(Icons.Rounded.History, contentDescription = null) },
-                label = { Text("History") }
+                label = { Text("History") },
             )
             item(
                 selected = currentKey is Route.Settings,
                 onClick = openKeys,
                 icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                label = { Text("Keys") }
+                label = { Text("Keys") },
             )
-        }
+        },
     ) {
         NavDisplay(
             backStack = backStack,
@@ -101,57 +101,68 @@ fun SwayWayNavHost(
                                     onMonitoringToggled = {
                                         viewModel.updateConfig(
                                             config.copy(
-                                                isMonitoringEnabled = it
-                                            )
+                                                isMonitoringEnabled = it,
+                                            ),
                                         )
                                     },
                                     onOpenKeys = openKeys,
-                                    onOpenRoute = openRoute
+                                    onOpenRoute = openRoute,
                                 )
-                            }
+                            },
                         )
                     }
-                    is Route.Config -> androidx.navigation3.runtime.NavEntry(
-                        key = key,
-                        content = {
-                            ConfigScreen(
-                                config = config,
-                                onConfigChanged = { viewModel.updateConfig(it) }
-                            )
-                        }
-                    )
-                    is Route.History -> androidx.navigation3.runtime.NavEntry(
-                        key = key,
-                        content = {
-                            HistoryScreen(
-                                history = history,
-                                onExportRequested = { viewModel.exportHistory(context) }
-                            )
-                        }
-                    )
-                    is Route.Settings -> androidx.navigation3.runtime.NavEntry(
-                        key = key,
-                        content = {
-                            SettingsScreen(
-                                currentSecrets = secrets,
-                                telegramChatId = config.telegramChatId,
-                                onTelegramChatIdChanged = {
-                                    viewModel.updateConfig(config.copy(telegramChatId = it))
-                                },
-                                onSecretsSaved = { viewModel.saveSecrets(it) }
-                            )
-                        }
-                    )
-                    else -> throw IllegalStateException("Unknown key")
+
+                    is Route.Config -> {
+                        androidx.navigation3.runtime.NavEntry(
+                            key = key,
+                            content = {
+                                ConfigScreen(
+                                    config = config,
+                                    onConfigChanged = { viewModel.updateConfig(it) },
+                                )
+                            },
+                        )
+                    }
+
+                    is Route.History -> {
+                        androidx.navigation3.runtime.NavEntry(
+                            key = key,
+                            content = {
+                                HistoryScreen(
+                                    history = history,
+                                    onExportRequested = { viewModel.exportHistory(context) },
+                                )
+                            },
+                        )
+                    }
+
+                    is Route.Settings -> {
+                        androidx.navigation3.runtime.NavEntry(
+                            key = key,
+                            content = {
+                                SettingsScreen(
+                                    currentSecrets = secrets,
+                                    telegramChatId = config.telegramChatId,
+                                    onTelegramChatIdChanged = {
+                                        viewModel.updateConfig(config.copy(telegramChatId = it))
+                                    },
+                                    onSecretsSaved = { viewModel.saveSecrets(it) },
+                                )
+                            },
+                        )
+                    }
+
+                    else -> {
+                        throw IllegalStateException("Unknown key")
+                    }
                 }
-            }
+            },
         )
     }
 }
 
-private fun noScreenTransition(): ContentTransform {
-    return ContentTransform(
+private fun noScreenTransition(): ContentTransform =
+    ContentTransform(
         targetContentEnter = EnterTransition.None,
-        initialContentExit = ExitTransition.None
+        initialContentExit = ExitTransition.None,
     )
-}

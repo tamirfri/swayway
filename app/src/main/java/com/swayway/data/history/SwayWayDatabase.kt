@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [RouteSampleEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = false,
 )
 abstract class SwayWayDatabase : RoomDatabase() {
     abstract fun routeSampleDao(): RouteSampleDao
@@ -17,16 +17,15 @@ abstract class SwayWayDatabase : RoomDatabase() {
         @Volatile
         private var instance: SwayWayDatabase? = null
 
-        fun getInstance(context: Context): SwayWayDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    SwayWayDatabase::class.java,
-                    "swayway.db"
-                )
-                    .build()
+        fun getInstance(context: Context): SwayWayDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room
+                    .databaseBuilder(
+                        context.applicationContext,
+                        SwayWayDatabase::class.java,
+                        "swayway.db",
+                    ).build()
                     .also { instance = it }
             }
-        }
     }
 }

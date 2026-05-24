@@ -1,0 +1,349 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this project is
+
+SwayWay is a **backendless BYOK** (Bring Your Own Key) Android commute watcher. The user supplies their own Google Routes API key and Telegram bot token; everything runs on-device. There is no SwayWay server, no server identity store, no Cloud Run function, no OpenAPI generation, no Hilt, no Firebase, no generated client.
+
+The Android app owns location, schedules, thresholds, route checks, alert decisions, local notifications, Telegram delivery, and all runtime configuration. BYOK removes backend cost and identity state but accepts that user-provided keys exist on the device.
+
+## Build, test, run
+
+Primary verification entrypoint — runs everything end-to-end in one Gradle invocation:
+
+```sh
+./lint_and_test.sh                # detekt + buildHealth + :common:test + :app:testDebugUnitTest + :app:lintDebug + :app:assembleDebug
+./lint_and_test.sh coverage       # prepends `clean`, appends `koverHtmlReport` + `:common:koverVerify`
+```
+
+The script assumes `detekt` is on `PATH` (`brew install detekt`) and exits non-zero if it isn't — better than skipping silently while reporting "all stages passed."
+
+Useful targeted commands:
+
+- `./gradlew :common:test` — pure JVM unit tests on JUnit 5 (fast, the main place behavior is covered)
+- `./gradlew :common:test --tests "com.swayway.domain.AdaptiveSamplerTest"` — single test class
+- `./gradlew :app:testDebugUnitTest` — app-side unit tests (slot exists; currently empty)
+- `./gradlew :app:connectedDebugAndroidTest` — instrumented tests for `SecretRepository` (Keystore) and `ConfigRepository` (DataStore); needs a connected device/emulator
+- `./gradlew :app:lintDebug` — Android lint
+- `./gradlew buildHealth` — dependency-analysis report (unused/misdeclared deps); fatal for both modules
+- `./gradlew coverage` → runs `:common:koverHtmlReport` and `:common:koverVerify` (80% line minimum, see [common/build.gradle.kts](common/build.gradle.kts)). Kover is also applied to `:app` via the root `subprojects {}` block.
+- `./gradlew :app:assembleDebug` — debug APK
+- `./gradlew :app:signingReport` — fingerprints for Google key setup
+
+Pre-commit hooks live in [.pre-commit-config.yaml](.pre-commit-config.yaml): `pretty-format-kotlin` (ktlint), `detekt`, `:app:lintDebug`, plus the standard hygiene set (`detect-private-key`, `end-of-file-fixer`, `mixed-line-ending`, `check-merge-conflict`). Install with `pre-commit install`. Detekt itself is `brew install detekt` (or whatever your platform's equivalent is).
+
+Two complementary configs ride alongside the hook list — both are needed because ktlint and Detekt have separate rule engines:
+
+- [.editorconfig](.editorconfig) — ktlint reads this. Notably: `ktlint_function_naming_ignore_when_annotated_with = Composable` so `@Composable fun DashboardScreen()` doesn't trip the camelCase rule.
+- [detekt.yaml](detekt.yaml) — Detekt reads this. Mirrors the same exception (`naming.FunctionNaming.ignoreAnnotated: [Composable]`) plus `config.validation: true`.
+
+## Module boundary (the load-bearing rule)
+
+| Module | Contents | Hard rule |
+| --- | --- | --- |
+| [common/](common/) | `domain/` (pure logic), `api/google` + `api/telegram` (Retrofit interfaces + serializable models), `api/factory/ApiClientFactory` | **No Android imports.** Plain Kotlin/JVM only. Tests run on the JVM. |
+| [app/](app/) | Compose UI, `ConfigRepository` (DataStore), `SecretRepository` (Keystore), Room (`data/history`), `CommuteWorker`, `GeofenceManager`, `MainActivity` | Owns all Android platform work. Depends on `:common`, never the reverse. |
+
+Shared API adapters in `common/` may use JVM/Kotlin HTTP and JSON libraries (Retrofit, OkHttp, kotlinx.serialization) but must not import Android APIs. If you find yourself wanting to add `android.*` to `common/`, the design is wrong — push the platform call up into `app/` and keep `common/` testable.
+
+There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-openapi-client.sh`.
+
+## Current architecture flow
+
+1. **`MainActivity`** instantiates `ConfigRepository` + `SecretRepository` + `RouteHistoryRepository` directly and passes them into `AppViewModel` — no DI framework. See [MainActivity.kt](app/src/main/java/com/swayway/MainActivity.kt).
+2. **State-driven nav 3**: `rememberNavBackStack(Route.Dashboard)` drives a `NavDisplay` inside a `NavigationSuiteScaffold`. Routes are a sealed interface in [Routes.kt](app/src/main/java/com/swayway/ui/navigation/Routes.kt); navigation is `backStack.clear(); backStack.add(...)` (see [NavHost.kt](app/src/main/java/com/swayway/ui/navigation/NavHost.kt)).
+3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes a `RouteSample` to Room, optionally sends a Telegram alert (then pins it silently to suppress the second notification), and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
+4. **Adaptive sampling formula** (see [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
+   ```
+   delay = clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
+   ```
+   Defaults: `minCheckDelay = 1 minute`, `maxCheckDelay = 10 minutes`. Fractional minutes allowed. If duration is unknown, return `maxDelay`. If duration is at or below threshold, return `minDelay`. Theory: time-to-threshold — if travel time is far above threshold, a useful state change is unlikely before roughly the difference has had time to disappear.
+5. **Persistence split**:
+   - DataStore Preferences holds `AppConfig` as a JSON blob — non-secret config only ([ConfigRepository.kt](app/src/main/java/com/swayway/data/ConfigRepository.kt)).
+   - SharedPreferences + `CryptoManager` (Android Keystore AES) holds encrypted Google key + Telegram bot token ([SecretRepository.kt](app/src/main/java/com/swayway/security/SecretRepository.kt)).
+   - Room (`SwayWayDatabase`) stores `RouteSampleEntity`; `RouteHistoryRepository` exposes a `Flow<History>` and a JSONL exporter consumed by the History screen.
+6. **JSONL export** is rendered via `History.toJsonl()` in `common/`, written to `cacheDir/exports/`, then shared through a `FileProvider` declared in [AndroidManifest.xml](app/src/main/AndroidManifest.xml). Records are written into Room synchronously; export is user-triggered via Sharesheet.
+7. **Setup readiness** ([SetupReadiness.kt](common/src/main/kotlin/com/swayway/domain/SetupReadiness.kt)) computes `missingSetupRequirements(secrets)` from an `AppConfig` — used by the Dashboard to nudge into Settings/Config.
+
+## BYOK secrets in tests
+
+Real Google/Telegram tests live in [common/src/test/.../ExternalApiIntegrationTest.kt](common/src/test/kotlin/com/swayway/api/ExternalApiIntegrationTest.kt). The wiring:
+
+- `secrets.properties` at the repo root is **gitignored** and holds `SWAYWAY_RUN_NETWORK_TESTS`, `SWAYWAY_GOOGLE_ROUTES_API_KEY`, `SWAYWAY_TELEGRAM_BOT_TOKEN`, `SWAYWAY_TELEGRAM_CHAT_ID`.
+- [common/build.gradle.kts](common/build.gradle.kts) reads that file and injects each value as an env var into every `Test` task.
+- `requiredNetworkEnv()` in the test bails out unless `SWAYWAY_RUN_NETWORK_TESTS=true`, so a fresh checkout passes by default. Network tests opt in.
+- Credential-gated integration tests never persist secrets. They accept them through environment variables only.
+
+Never check secrets, `local.properties`, or generated JSONL exports into git.
+
+## Sources of truth
+
+1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time, threshold, adaptive min/max delay, cooldown, alert channels), last alert state, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig`; the per-direction rule split is design intent, not yet shipped.*
+2. **Android Keystore-backed encrypted storage** — Google Routes API key, Telegram bot token, any other user-provided secret.
+3. **Android geofence state** — Gates whether the app checks a rule. Local fact only; never sent to a SwayWay backend (none exists).
+4. **Google Routes response** — A live route fact for one request. Not workflow state.
+5. **Telegram Bot API response** — A delivery/setup fact for one request. Not workflow state.
+6. **App-private route history** — Append-only sample data. Source for in-app history summaries and JSONL export. **Not** a source for commute decisions. *Today implemented in Room (`RouteSampleEntity`); brief specifies app-private append-only JSONL files. Either is acceptable as long as bulk research doesn't end up in DataStore.*
+
+## Glossary
+
+- **Adaptive sampling** — Worker scheduling policy where the next check delay is a function of how far current route duration is from the alert threshold. Formula above.
+- **Alert decision** — App-owned result: notify, suppress duplicate, or no-op.
+- **BYOK** — Bring your own key. User provides their own Google Routes API key and Telegram bot token.
+- **Commute rule** — Runtime-configured policy for one direction: weekdays, time window, threshold, adaptive bounds, cooldown, origin gate, alert channels. A rule with no weekdays is effectively disabled.
+- **Direction** — `home_to_work` or `work_to_home`.
+- **Origin geofence** — Android-tracked geofence around the configured origin place (`home` or `work`) for the active commute rule.
+- **Place** — Configured user place: `home` or `work`.
+- **Route research record** — Local-only record of one Google Routes call; includes request metadata, optional raw response/error body, parsed duration, alert decision, sampling decision. **Never** includes API keys or bot tokens.
+- **Route research export** — User-triggered export of locally captured records (`.jsonl`).
+- **Silent Telegram route log** — Compact `sendMessage(disable_notification = true)` after a route sample. Includes record ID, direction, duration, threshold, distance, next delay, alert decision, error summary. Excludes raw Routes JSON, full coordinates, API keys, bot tokens, chat IDs.
+- **Watch window** — Local day/time interval where a rule's weekday and time-of-day match. No weekdays → no watch window.
+
+## External API contracts
+
+There is no SwayWay public API.
+
+### Google Routes
+
+- Call Compute Routes directly from `common/`/`app/` with the user's key and a minimal field mask for duration and distance.
+- Driving mode, traffic-aware routing.
+- Validate latitude in `[-90, 90]` and longitude in `[-180, 180]` before the request.
+- Redact coordinates and API keys from ordinary logs. Never log the key or include it in crash reports.
+- Treat Google errors as route-check failures. The next adaptive sample may try again; v1 has no internal retry loop.
+- Capture a route research record after every route call so in-app history has complete sample data.
+- Store raw Routes response/error body **only** when raw research capture is enabled.
+- Research capture never stores the Google API key or request authorization headers.
+
+### Telegram Bot API
+
+- `getMe` — validate the user-provided bot token (also: bot username for the start link).
+- `getUpdates` — only during setup, to discover the private chat ID after the user sends `/start`.
+- `sendMessage` — commute alerts (non-silent) and silent route logs (`disable_notification = true`).
+- After a real (non-silent) commute alert is sent, call `pinChatMessage` with the returned `message_id` and `disable_notification = true` to avoid a second pin service ping.
+- Format alert text inside SwayWay. User config controls channels and thresholds, not arbitrary message templates.
+- Redact bot tokens from logs and errors.
+- v1 supports private Telegram chat only. Groups, channels, topics, and business connection messages are out of scope.
+- Failure handling:
+  - Telegram delivery fails → disable Telegram alerts locally, keep native notifications working.
+  - Silent route logs fail → keep route checks and real notifications working.
+  - Pinning a real alert fails → keep the delivered alert, record the pin failure locally.
+
+## Background worker lifecycle (target behavior)
+
+`CommuteWorker.doWork()` should:
+
+1. Load configuration from DataStore and encrypted secret storage.
+2. No-op outside active watch windows.
+3. No-op unless the phone is believed to be inside the rule's origin geofence.
+4. If the Google Routes key is missing, show a native setup-required notification instead of silently stopping.
+5. Call Google Routes for the current rule.
+6. Capture a route research record for every sample. Include raw response/error body only if raw capture is enabled.
+7. Send a silent Telegram route log if enabled and Telegram setup is complete.
+8. Decide locally whether route duration first crossed `<= threshold`.
+9. Fire native notification and/or Telegram based on configured channels.
+10. Send real Telegram alerts as non-silent and pin them.
+11. Suppress repeats until the next watch window unless the user resets the rule.
+12. Schedule the next check using adaptive sampling.
+
+*Today's worker covers steps 1, 5–7 (partial), 9–10, and 12. Watch-window gating, geofence-origin gating, setup-required notification, alert-crossing decision, and repeat suppression are design intent not yet shipped.*
+
+## Defaults and runtime configuration
+
+Everything commute-related is runtime-configurable in the app. Changing commute rules must not require recompilation.
+
+Defaults are first-run seed data only:
+- Home → work: Sunday-Thursday, 08:00–11:00, 30 minutes.
+- Work → home: Sunday-Thursday, 16:00–20:00, 30 minutes.
+
+The two directions are independent. Configuring weekdays on one direction only, the other only, both, or neither is supported. Clearing all weekdays for a direction disables it.
+
+Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, per-direction threshold, per-direction adaptive min/max delay, notification cooldown, alert channels (native / Telegram / both), raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID.
+
+## Route research capture and export
+
+- Store route research records in app-private storage as append-only JSONL. Do not use DataStore for bulk research records.
+- The user can clear captured records and export them through Android's Sharesheet.
+- Export format: one `.jsonl` file. Every line is one route-call JSON object.
+- The export contains only captured route-call data, not separate export metadata.
+- No automatic retention in v1; data stays until the user clears it.
+- Each record includes: record ID, capture timestamp, direction, watch-window match state, request field mask, route options, origin/destination place labels, origin/destination coordinates, HTTP status or transport error kind, latency, raw Routes response/error body when raw capture is enabled, parsed duration and distance when present, alert decision, next adaptive delay.
+- Each record excludes: Google Routes API key, Telegram bot token, Telegram chat ID, Android device identifiers, notification contents unrelated to the sample.
+- Ordinary app logs still redact coordinates and secrets. The export is intentionally richer and must be user-triggered.
+
+## In-app route history
+
+History is for user inspection only; it must not drive alert decisions.
+
+- Group by local day, then by route history interval (= one local date + direction + matching watch window).
+- Each interval shows every sampled route time during that interval and clearly shows the fastest and slowest.
+- Highlight the fastest sample in bold green; the slowest in bold red.
+- If multiple samples tie for fastest or slowest, highlight every tied sample.
+- If a single sample is both fastest and slowest, show both labels rather than an ambiguous single color.
+- Show timestamp, parsed duration, distance when present, alert decision, next adaptive delay.
+- Failed route samples may appear as error rows but do not participate in fastest/slowest calculation.
+- The history screen reads app-private captured records; it does not create a second bulk storage format.
+
+## Telegram message classes
+
+- **Silent route logs** — sent after each route sample when enabled, with `disable_notification = true`. Failure is non-fatal and must not disable native notifications.
+- **Real commute alerts** — sent only when the app decides the commute crossed the threshold, with `disable_notification = false` (or omitted). After the message is sent, call `pinChatMessage(disable_notification = true)` for that message ID. Pinning failure is non-fatal; the alert remains delivered. Native Android route-ready notifications remain non-silent.
+
+## Notifications and navigation
+
+Notification actions: open SwayWay, open Google Maps, open Waze. Google Maps and Waze are navigation handoffs only — they are **not** the source of threshold decisions because they don't return route duration to SwayWay.
+
+## Safety and cost
+
+- User-owned keys live on-device. This is an intentional BYOK tradeoff, not a hidden security guarantee. The setup UI must say so.
+- The Google Routes key should be restricted to Routes API and protected with Google Maps Platform quotas and billing alerts. Mobile IP restriction is not practical without a proxy; do not claim Android app restrictions fully protect direct Routes REST calls.
+- The Telegram bot token can't be meaningfully restricted by application. Use a dedicated bot; revoke/regenerate the token if needed.
+- Native notifications continue working if Telegram setup is incomplete or delivery fails.
+- The app initiates every route check and every alert. Adaptive sampling reduces Google Routes API calls.
+- Coordinates, API keys, bot tokens, and chat IDs are sensitive. Ordinary logs redact them. Exports contain richer data and require explicit user action.
+- Stateless multi-user support is not a v1 goal. Each installation is personal BYOK.
+
+Accepted v1 residual risks: a compromised device can expose user-provided keys; no central kill switch or server-side revocation; no durable per-user route quotas inside SwayWay; mobile REST calls are less containable than backend-proxied calls.
+
+## Testing strategy
+
+Test at the outermost layer where the behavior actually lives: pure unit tests and credential-gated integration tests in `common/`, mock-backed tests in `app/`, Android instrumentation for platform behavior. Currently most coverage is in `common/`; that's the right place — keep moving testable logic there before reaching for instrumentation.
+
+Behaviors that belong in `common/` tests:
+
+- Weekday matching, local time windows, direction selection.
+- No-op when a direction's weekdays are empty; direction independence in all four combinations.
+- Geofence-origin gating, threshold crossing, cooldown reset, alert-channel decisions.
+- Adaptive next-check delay clamping and fractional-minute delays.
+- Google Routes request validation and response parsing.
+- Route research record creation; JSONL line shape.
+- Route history grouping by local day, direction, and watch window.
+- Route history fastest/slowest derivation, tie handling, exclusion of failed samples.
+- Telegram setup response parsing; silent log, non-silent alert, and pin request formatting.
+- Secret redaction helpers; export validation.
+
+Behaviors that belong in Android instrumented tests:
+
+- DataStore persistence; Keystore-backed secret storage; config editing.
+- WorkManager with fake clock, location, and API clients.
+- Native notification creation; setup-required notifications for missing keys.
+- Route research file persistence; export through Sharesheet.
+- History screen day grouping and fastest/slowest highlighting.
+- Telegram setup flow UI; private chat selection.
+- Silent log and pin failure handling; Routes/Telegram failure handling.
+
+Credential-gated integration tests in `common/` (run only with explicit env opt-in):
+
+- Google Routes key validation with a route duration request.
+- Telegram bot token validation with `getMe`.
+- Telegram private chat discovery with `getUpdates`.
+- Telegram test alert send with `sendMessage`.
+
+Network and credential tests must stay guarded behind explicit environment variables. They must never run by accident.
+
+## Conventions
+
+- Package namespace is `com.swayway` everywhere. `app/` is `applicationId = "com.swayway"`, `namespace = "com.swayway"`.
+- `compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`, Java 11, Kotlin 2.2.10.
+- Versions are centralized in [gradle/libs.versions.toml](gradle/libs.versions.toml); add new deps there, not inline.
+- Domain data classes are `@Serializable` (kotlinx.serialization). DataStore stores them as JSON strings; Room stores via an entity adapter (`RouteSampleEntity.fromDomain`/`toDomain`).
+- `:common` tests use **JUnit 5** with `kotlin.test` assertions and `@ParameterizedTest` + `@CsvSource` for table-driven cases. Prefer `@CsvSource`/`@ValueSource`/`@EnumSource`/`@NullSource`/`@EmptySource` over `@MethodSource` when scalar cases stay readable inline. App-side instrumented tests are still JUnit 4 (Android JUnit 5 not wired). Don't add new JUnit 4 infrastructure to `:common`.
+- Prefer `common/` JVM tests over instrumented tests when the logic can move into `common/` — that's the whole reason the module split exists.
+- Use Kotlin idioms: concrete classes, data classes, sealed interfaces, enums. Add interfaces only at real substitution boundaries. Keep visibility narrow with `private`/`internal`.
+- Use explicit result/error values for expected failures; keep API keys and bot tokens out of `toString`, equality-sensitive logs, and crash details.
+- Keep ViewModels thin and repositories focused. Prefer constructor injection. Avoid framework-heavy DI when constructor injection is enough.
+- Expose immutable UI state. Use `StateFlow` for screen state. One-off channels only when the event is truly one-off.
+- Android permissions, notifications, DataStore, Keystore, geofencing, WorkManager, and Compose flows belong in `app/`.
+
+## Hard constraints (project brief)
+
+These cannot change without revisiting the project's identity:
+
+- Kotlin, Jetpack Compose, Material 3, Gradle Kotlin DSL.
+- Use official Android documentation for current APIs. Do not use deprecated APIs or old sample patterns when current guidance exists.
+- Exactly two Gradle modules: `app` and `common`. Package namespace `com.swayway`.
+- No backend, server auth, Cloud Run, OpenAPI, generated client, Hilt, Firebase, or sample/demo feature modules.
+- Room only for route history; DataStore for configuration; Keystore-backed storage for secrets.
+- Do not check in API keys, Telegram bot tokens, chat IDs, local properties, or generated route research exports.
+- Prefer the simplest code that compiles over a broad architecture. Prefer fakeable boundaries and real tests over placeholder screens that only describe future behavior.
+
+## Engineering values
+
+Use these values as tie-breakers when generating or changing SwayWay code, in priority order. When values conflict, the earlier one wins. If two approaches satisfy the same value, choose the one easier to explain, with fewer moving parts and less hidden state.
+
+**Simple > Minimal > Modular > Testable > Conventional > Modern > Declarative > Strict > Functional > Immutable > Stateless > Grounded**
+
+1. **Simple** — straightforward control flow, explicit dependencies, code understood in one pass.
+2. **Minimal** — smallest complete solution; delete rather than layer; avoid frameworks that don't clearly remove complexity.
+3. **Modular** — one responsibility per module, small public APIs, high cohesion, low coupling, dependencies pointing inward.
+4. **Testable** — if behavior is hard to test, simplify the design; pure tests first, fakes at boundaries, instrumentation only for platform behavior.
+5. **Conventional** — follow Android, Kotlin, Gradle, and ecosystem defaults so the project reads like it belongs.
+6. **Modern** — current stable Android and Kotlin APIs; avoid deprecated patterns and legacy samples.
+7. **Declarative** — intent in typed data, configuration, and schemas; derive behavior from one source of truth.
+8. **Strict** — parse inputs into valid domain types, make invalid states unrepresentable, fail fast at boundaries, surface errors explicitly.
+9. **Functional** — pure decision logic in `common/`; side effects at Android, filesystem, and network edges.
+10. **Immutable** — immutable values, atomic replacement, append-only records, single writer for mutable state.
+11. **Stateless** — no hidden global state; durable facts live in DataStore, encrypted local storage, or app-private files.
+12. **Grounded** — official documentation and current source links before adding APIs, dependencies, permissions, or background behavior.
+
+## Future architecture moves
+
+These are recorded as design intent so future work doesn't reinvent them. Don't speculatively implement; pick them up when the trigger lands.
+
+- **Sealed `ConfigChange` events routed through `ConfigRepository.apply(change)`.** When the brief's per-direction commute rules land (`home_to_work` and `work_to_home` slots with weekdays, time windows, thresholds, adaptive bounds, cooldowns, alert channels), replace scattered `viewModel.updateConfig(config.copy(...))` with a sealed `ConfigChange` (e.g. `ConfigureWeekdays(direction, days)`, `SetThreshold(direction, minutes)`, `SetAdaptiveBounds(direction, min, max)`) routed through one applier. Mirrors the `PipelineTransition` + `apply()` pattern from yehudav1: each variant declares its required fields non-nullable, dispatch is a single `when`, and the rule-evaluation logic in `:common` becomes JVM-testable without DataStore. Premature today (3 call sites, flat `AppConfig`); load-bearing once per-direction rules exist.
+- **`fun interface` seams for Android-final types.** Wrap `SecretRepository` and `ConfigRepository`'s platform calls (Keystore, SharedPreferences, DataStore) behind small `fun interface SecretStore` / `fun interface ConfigStore` so `:common` can hold pure `RuleEvaluator` / `AlertDecider` services that are JVM-unit-testable. Bundle with the per-direction rules work above.
+- **JUnit 5 on Android (`:app` instrumented and unit tests).** Brief calls for *"Use JUnit 5 across Kotlin test modules"* — `:common` is migrated; `:app` androidTest still uses JUnit 4 (`AndroidJUnit4` runner, `org.junit.Test`). Adding `de.mannodermaus.android-junit5` plus a matching `testInstrumentationRunner` would unify the assertion vocabulary. Defer until there are enough app-side tests to justify the plugin.
+
+## References
+
+### Context7 library IDs
+
+Use these IDs before resolving libraries again. If an ID stops matching the current docs, resolve it again and update this section in the same change.
+
+Android:
+- Jetpack Compose: `/websites/developer_android_develop_ui_compose`
+- Android Jetpack / AndroidX: `/git_android_googlesource_com/platform_frameworks_support`
+
+Tooling:
+- Kotlin formatter / ktfmt: `/facebook/ktfmt`
+- Pre-commit hooks: `/pre-commit/pre-commit-hooks`
+
+Not tracked yet; use Source Links below first, then resolve and add the ID here:
+- Google Routes API.
+- Telegram Bot API hosted contract. **Do not** use `/tdlib/telegram-bot-api` unless researching the self-hosted Bot API server implementation.
+- Detekt.
+- Retrofit.
+- kotlinx.serialization.
+- OkHttp.
+
+### Source links
+
+Bootstrap and templates:
+- Create a new project with AI: https://developer.android.com/studio/gemini/create-a-new-project-with-ai
+- Gemini in Android Studio: https://developer.android.com/studio/gemini
+- Android Architecture Starter Templates: https://github.com/android/architecture-templates
+- Android Studio templates: https://developer.android.com/studio/projects/templates
+- Jetpack Compose quick start: https://developer.android.com/develop/ui/compose/setup
+- Now in Android: https://github.com/android/nowinandroid
+- Android Architecture Samples: https://github.com/android/architecture-samples
+
+External APIs:
+- Google Routes Compute Routes: https://developers.google.com/maps/documentation/routes/compute_route_directions
+- Google Maps Platform API key security: https://developers.google.com/maps/api-security-best-practices
+- Google Maps Platform pricing: https://developers.google.com/maps/billing-and-pricing/pricing
+- Telegram Bot API: https://core.telegram.org/bots/api
+
+Android platform:
+- Android Keystore: https://developer.android.com/privacy-and-security/keystore
+- Background location: https://developer.android.com/develop/sensors-and-location/location/permissions/background
+- Geofencing: https://developer.android.com/training/location/geofencing
+- WorkManager: https://developer.android.com/guide/background/persistent/getting-started/define-work
+- DataStore: https://developer.android.com/topic/libraries/architecture/datastore
+
+Libraries and tooling:
+- Retrofit: https://square.github.io/retrofit/
+- kotlinx.serialization: https://github.com/Kotlin/kotlinx.serialization
+- OkHttp: https://square.github.io/okhttp/
+- pre-commit hooks: https://github.com/pre-commit/pre-commit-hooks
+- Kotlin formatter pre-commit hooks: https://github.com/macisamuele/language-formatters-pre-commit-hooks
+- Detekt: https://detekt.dev/
