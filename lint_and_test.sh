@@ -24,11 +24,12 @@ fi
 set -- "$@" \
 	:buildHealth \
 	:common:test \
+	:common:koverVerify \
 	:app:testDebugUnitTest \
 	:app:lintDebug \
 	:app:assembleDebug
 if [ "$MODE" = "coverage" ]; then
-	set -- "$@" koverHtmlReport :common:koverVerify
+	set -- "$@" koverHtmlReport
 fi
 ./gradlew "$@"
 
