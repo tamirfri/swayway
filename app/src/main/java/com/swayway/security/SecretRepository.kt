@@ -43,11 +43,18 @@ class SecretRepository(
         )
     }
 
+    /**
+     * Writes both encrypted secrets synchronously. Uses commit() (not apply())
+     * because a BYOK setup flow expects "Save returned" to mean "the key is
+     * durable on disk" — a process kill between apply()'s in-memory write and
+     * its async fsync would lose the user's just-pasted token. AppViewModel
+     * already calls this from Dispatchers.IO so the Main thread never blocks.
+     */
     fun saveSecrets(secrets: Secrets) {
         sharedPreferences.edit().apply {
             putString(KEY_GOOGLE_ROUTES_API_KEY, secrets.googleRoutesApiKey?.let { cryptoManager.encrypt(it) })
             putString(KEY_TELEGRAM_BOT_TOKEN, secrets.telegramBotToken?.let { cryptoManager.encrypt(it) })
-            apply()
+            commit()
         }
     }
 
