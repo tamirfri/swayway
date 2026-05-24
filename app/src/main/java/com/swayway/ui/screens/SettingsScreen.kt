@@ -11,8 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,10 +35,24 @@ import com.swayway.domain.trimToNull
 @Composable
 fun SettingsScreen(
     currentSecrets: Secrets,
-    onSecretsSaved: (Secrets) -> Unit
+    telegramChatId: String?,
+    onTelegramChatIdChanged: (String?) -> Unit,
+    onSecretsSaved: (Secrets) -> Unit,
 ) {
-    var googleKey by remember { mutableStateOf(currentSecrets.googleRoutesApiKey ?: "") }
-    var telegramToken by remember { mutableStateOf(currentSecrets.telegramBotToken ?: "") }
+    var savedSecrets by remember(currentSecrets) {
+        mutableStateOf(currentSecrets.normalized())
+    }
+    var googleKey by remember(currentSecrets) {
+        mutableStateOf(savedSecrets.googleRoutesApiKey.orEmpty())
+    }
+    var telegramToken by remember(currentSecrets) {
+        mutableStateOf(savedSecrets.telegramBotToken.orEmpty())
+    }
+    val pendingSecrets = Secrets(
+        googleRoutesApiKey = googleKey.trimToNull(),
+        telegramBotToken = telegramToken.trimToNull()
+    )
+    val hasUnsavedChanges = pendingSecrets != savedSecrets
 
     Column(
         modifier = Modifier
@@ -46,12 +61,12 @@ fun SettingsScreen(
             .padding(16.dp)
     ) {
         Text(
-            text = "Secrets (BYOK)",
+            text = "Keys",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Your API keys are stored securely in the Android Keystore.",
+            text = "Your Google Routes key and Telegram bot token stay on this device.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -62,7 +77,9 @@ fun SettingsScreen(
             value = googleKey,
             onValueChange = { googleKey = it },
             label = { Text("Google Routes API Key") },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("google-routes-key-field"),
             leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true
@@ -74,9 +91,25 @@ fun SettingsScreen(
             value = telegramToken,
             onValueChange = { telegramToken = it },
             label = { Text("Telegram Bot Token") },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("telegram-bot-token-field"),
             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null) },
             visualTransformation = PasswordVisualTransformation(),
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = telegramChatId.orEmpty(),
+            onValueChange = { onTelegramChatIdChanged(it.trimToNull()) },
+            label = { Text("Telegram Chat ID") },
+            supportingText = { Text("Send /start to your bot, then paste the private chat ID.") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("telegram-chat-id-field"),
+            leadingIcon = { Icon(Icons.Rounded.Notifications, contentDescription = null) },
             singleLine = true
         )
 
@@ -84,20 +117,24 @@ fun SettingsScreen(
 
         Button(
             onClick = {
-                onSecretsSaved(
-                    Secrets(
-                        googleRoutesApiKey = googleKey.trimToNull(),
-                        telegramBotToken = telegramToken.trimToNull()
-                    )
-                )
+                onSecretsSaved(pendingSecrets)
+                savedSecrets = pendingSecrets
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = hasUnsavedChanges
         ) {
             Icon(Icons.Rounded.Save, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Save Secrets")
+            Text("Save Keys")
         }
     }
+}
+
+private fun Secrets.normalized(): Secrets {
+    return Secrets(
+        googleRoutesApiKey = googleRoutesApiKey?.trimToNull(),
+        telegramBotToken = telegramBotToken?.trimToNull()
+    )
 }
 
 @Preview(showBackground = true)
@@ -106,6 +143,8 @@ fun SettingsPreview() {
     MaterialTheme {
         SettingsScreen(
             currentSecrets = Secrets("key", "token"),
+            telegramChatId = "123456789",
+            onTelegramChatIdChanged = {},
             onSecretsSaved = {}
         )
     }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Location
-import com.swayway.domain.trimToNull
 
 @Composable
 fun ConfigScreen(
@@ -45,21 +43,14 @@ fun ConfigScreen(
             .verticalScroll(rememberScrollState())
     ) {
         Text(
-            text = "Route Configuration",
+            text = "Route",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Telegram Chat ID
-        OutlinedTextField(
-            value = config.telegramChatId ?: "",
-            onValueChange = { onConfigChanged(config.copy(telegramChatId = it.trimToNull())) },
-            label = { Text("Telegram Chat ID") },
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Rounded.Notifications, contentDescription = null) },
-            singleLine = true
+        Text(
+            text = "Set the places SwayWay watches and the threshold that should trigger an alert.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(24.dp))

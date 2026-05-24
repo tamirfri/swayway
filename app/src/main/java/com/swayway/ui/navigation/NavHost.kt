@@ -1,5 +1,8 @@
 package com.swayway.ui.navigation
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
@@ -33,6 +36,17 @@ fun SwayWayNavHost(
     val history by viewModel.history.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
+    val secrets = viewModel.getSecrets()
+    val openKeys = {
+        backStack.clear()
+        backStack.add(Route.Settings)
+        Unit
+    }
+    val openRoute = {
+        backStack.clear()
+        backStack.add(Route.Config)
+        Unit
+    }
 
     NavigationSuiteScaffold(
         navigationSuiteItems = {
@@ -47,10 +61,7 @@ fun SwayWayNavHost(
             )
             item(
                 selected = currentKey is Route.Config,
-                onClick = { 
-                    backStack.clear()
-                    backStack.add(Route.Config) 
-                },
+                onClick = openRoute,
                 icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                 label = { Text("Route") }
             )
@@ -65,18 +76,18 @@ fun SwayWayNavHost(
             )
             item(
                 selected = currentKey is Route.Settings,
-                onClick = { 
-                    backStack.clear()
-                    backStack.add(Route.Settings) 
-                },
+                onClick = openKeys,
                 icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                label = { Text("Secrets") }
+                label = { Text("Keys") }
             )
         }
     ) {
         NavDisplay(
             backStack = backStack,
             modifier = Modifier.fillMaxSize(),
+            transitionSpec = { noScreenTransition() },
+            popTransitionSpec = { noScreenTransition() },
+            predictivePopTransitionSpec = { noScreenTransition() },
             entryProvider = { key ->
                 when (key) {
                     is Route.Dashboard -> {
@@ -85,6 +96,7 @@ fun SwayWayNavHost(
                             content = {
                                 DashboardScreen(
                                     config = config,
+                                    secrets = secrets,
                                     history = history,
                                     onMonitoringToggled = {
                                         viewModel.updateConfig(
@@ -92,7 +104,9 @@ fun SwayWayNavHost(
                                                 isMonitoringEnabled = it
                                             )
                                         )
-                                    }
+                                    },
+                                    onOpenKeys = openKeys,
+                                    onOpenRoute = openRoute
                                 )
                             }
                         )
@@ -119,7 +133,11 @@ fun SwayWayNavHost(
                         key = key,
                         content = {
                             SettingsScreen(
-                                currentSecrets = viewModel.getSecrets(),
+                                currentSecrets = secrets,
+                                telegramChatId = config.telegramChatId,
+                                onTelegramChatIdChanged = {
+                                    viewModel.updateConfig(config.copy(telegramChatId = it))
+                                },
                                 onSecretsSaved = { viewModel.saveSecrets(it) }
                             )
                         }
@@ -129,4 +147,11 @@ fun SwayWayNavHost(
             }
         )
     }
+}
+
+private fun noScreenTransition(): ContentTransform {
+    return ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = ExitTransition.None
+    )
 }
