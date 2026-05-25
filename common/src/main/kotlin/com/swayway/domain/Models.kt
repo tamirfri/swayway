@@ -32,4 +32,11 @@ data class Secrets(
     val telegramBotToken: String? = null,
 )
 
+/**
+ * Which configured place a user-supplied coordinate should be applied to.
+ * Mirrors the brief's per-direction terminology so this folds cleanly into
+ * the deferred sealed-ConfigChange work without a rename.
+ */
+enum class LocationTarget { Home, Work }
+
 fun String.trimToNull(): String? = trim().takeIf { it.isNotEmpty() }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +36,7 @@ fun SwayWayNavHost(
     val config by viewModel.config.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
+    val pendingLocation by viewModel.pendingLocation.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
     val openKeys = {
@@ -46,6 +48,15 @@ fun SwayWayNavHost(
         backStack.clear()
         backStack.add(Route.Config)
         Unit
+    }
+
+    // When a share lands while the user is on Dashboard / History / Settings,
+    // hop to Config so the confirmation card is visible. Triggered only when
+    // pending becomes non-null — accepting/dismissing won't re-navigate.
+    LaunchedEffect(pendingLocation) {
+        if (pendingLocation != null && currentKey !is Route.Config) {
+            openRoute()
+        }
     }
 
     NavigationSuiteScaffold(
@@ -118,7 +129,10 @@ fun SwayWayNavHost(
                             content = {
                                 ConfigScreen(
                                     config = config,
+                                    pendingLocation = pendingLocation,
                                     onConfigChanged = { viewModel.updateConfig(it) },
+                                    onApplyPendingLocationTo = { viewModel.applyPendingLocationTo(it) },
+                                    onDismissPendingLocation = { viewModel.dismissPendingLocation() },
                                 )
                             },
                         )
