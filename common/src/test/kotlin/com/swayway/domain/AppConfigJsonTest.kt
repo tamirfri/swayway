@@ -1,0 +1,115 @@
+package com.swayway.domain
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+class AppConfigJsonTest {
+    @Test
+    fun roundTripPreservesAllFields() {
+        val config =
+            AppConfig(
+                homeLocation = Location(32.0, 34.0, "Home"),
+                workLocation = Location(32.1, 34.1, "Work"),
+                geofenceRadiusMeters = 250f,
+                checkIntervalMinutes = 20,
+                isMonitoringEnabled = true,
+                telegramChatId = "89317086",
+                alertThresholdMinutes = 25,
+                lastLoudAtEpochMillis = 1_700_000_000_000L,
+                lastLoudMessageId = 4242L,
+            )
+        val encoded = AppConfigJson.encode(config)
+        val decoded = AppConfigJson.decode(encoded)
+        assertEquals(config, decoded)
+    }
+
+    @Test
+    fun unknownKeysFromOlderSchemaAreIgnored() {
+        // The exact shape of a v1 (cooldown era) blob written by the previous
+        // app version. Without ignoreUnknownKeys=true this throws and the
+        // user loses every populated field on first launch of the new build.
+        val v1Json =
+            """
+            {
+              "homeLocation": {"latitude": 32.0, "longitude": 34.0, "name": "Home"},
+              "workLocation": {"latitude": 32.1, "longitude": 34.1, "name": "Work"},
+              "geofenceRadiusMeters": 100.0,
+              "checkIntervalMinutes": 15,
+              "isMonitoringEnabled": false,
+              "telegramChatId": "89317086",
+              "alertThresholdMinutes": 30,
+              "lastAlertAtEpochMillis": null,
+              "alertCooldownMinutes": 30,
+              "watchWeekdays": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY"],
+              "homeToWorkWindow": {"startMinuteOfDay": 480, "endMinuteOfDay": 660},
+              "workToHomeWindow": {"startMinuteOfDay": 960, "endMinuteOfDay": 1200}
+            }
+            """.trimIndent()
+
+        val decoded = AppConfigJson.decode(v1Json)
+        // The user's chat ID and locations must survive — that was the bug.
+        assertEquals("89317086", decoded.telegramChatId)
+        assertEquals(Location(32.0, 34.0, "Home"), decoded.homeLocation)
+        assertEquals(Location(32.1, 34.1, "Work"), decoded.workLocation)
+        // New-schema-only fields fall back to AppConfig() defaults.
+        assertEquals(null, decoded.lastLoudAtEpochMillis)
+        assertEquals(null, decoded.lastLoudMessageId)
+    }
+
+    @Test
+    fun missingKeysFromOlderSchemaUseFieldDefaults() {
+        // A v0 blob from before threshold and chat-id were added. Missing
+        // fields should populate from AppConfig's primary-constructor defaults.
+        val v0Json =
+            """
+            {
+              "homeLocation": {"latitude": 1.0, "longitude": 2.0, "name": "X"}
+            }
+            """.trimIndent()
+
+        val decoded = AppConfigJson.decode(v0Json)
+        assertEquals(Location(1.0, 2.0, "X"), decoded.homeLocation)
+        assertEquals(AppConfig().alertThresholdMinutes, decoded.alertThresholdMinutes)
+        assertEquals(AppConfig().watchWeekdays, decoded.watchWeekdays)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "",
+            " ",
+            "not json at all",
+            "{",
+            "{\"homeLocation\":}",
+            // null in a non-nullable field — kotlinx.serialization rejects this.
+            "{\"geofenceRadiusMeters\":null}",
+        ],
+    )
+    fun trulyMalformedInputFallsBackToDefaults(broken: String) {
+        // We treat catastrophic decode failure the same as "no blob yet" —
+        // returning defaults is better than crashing the worker on every
+        // launch. This branch only fires when the JSON is genuinely
+        // unrecoverable (missing braces, garbage, type mismatch). Schema
+        // drift (unknown keys, missing keys) hits the happy path above.
+        assertEquals(AppConfig(), AppConfigJson.decode(broken))
+    }
+
+    @Test
+    fun nullInputReturnsDefaults() {
+        // Mirrors the DataStore "no persisted blob yet" case.
+        assertEquals(AppConfig(), AppConfigJson.decode(null))
+    }
+
+    @Test
+    fun encodeProducesParseableOutput() {
+        // Sanity pin: whatever we write must round-trip through our own
+        // decoder. Catches any future @Serializable annotation drift.
+        val encoded = AppConfigJson.encode(AppConfig())
+        val decoded = AppConfigJson.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(AppConfig(), decoded)
+    }
+}

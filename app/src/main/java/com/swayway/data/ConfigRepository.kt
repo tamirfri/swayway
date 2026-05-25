@@ -1,19 +1,21 @@
 package com.swayway.data
 
 import android.content.Context
-import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.swayway.domain.AppConfig
+import com.swayway.domain.AppConfigJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 private val Context.dataStore by preferencesDataStore(name = "config")
 
+/**
+ * Thin DataStore adapter over [AppConfigJson]. JSON policy (unknown-key
+ * tolerance, default fallback) lives in [AppConfigJson] so it's
+ * JVM-testable without an Android DataStore.
+ */
 class ConfigRepository(
     private val context: Context,
 ) {
@@ -21,27 +23,12 @@ class ConfigRepository(
 
     val configFlow: Flow<AppConfig> =
         context.dataStore.data.map { preferences ->
-            val jsonString = preferences[configKey] ?: return@map AppConfig()
-            try {
-                Json.decodeFromString<AppConfig>(jsonString)
-            } catch (e: SerializationException) {
-                Log.e(
-                    TAG,
-                    "Persisted AppConfig failed to decode; falling back to defaults. " +
-                        "Investigate before the next write overwrites the on-disk blob.",
-                    e,
-                )
-                AppConfig()
-            }
+            AppConfigJson.decode(preferences[configKey])
         }
 
     suspend fun updateConfig(config: AppConfig) {
         context.dataStore.edit { preferences ->
-            preferences[configKey] = Json.encodeToString(config)
+            preferences[configKey] = AppConfigJson.encode(config)
         }
-    }
-
-    companion object {
-        private const val TAG = "ConfigRepository"
     }
 }
