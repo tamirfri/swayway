@@ -37,6 +37,7 @@ fun SwayWayNavHost(
     val history by viewModel.history.collectAsStateWithLifecycle()
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
     val pendingLocation by viewModel.pendingLocation.collectAsStateWithLifecycle()
+    val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
     val openKeys = {
@@ -158,10 +159,12 @@ fun SwayWayNavHost(
                                 SettingsScreen(
                                     currentSecrets = secrets,
                                     telegramChatId = config.telegramChatId,
+                                    chatIdDiscovery = chatIdDiscovery,
                                     onTelegramChatIdChanged = {
                                         viewModel.updateConfig(config.copy(telegramChatId = it))
                                     },
                                     onSecretsSaved = { viewModel.saveSecrets(it) },
+                                    onDiscoverChatId = { viewModel.discoverChatId() },
                                 )
                             },
                         )

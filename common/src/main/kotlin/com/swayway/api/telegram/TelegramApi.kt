@@ -11,6 +11,16 @@ interface TelegramApi {
         @Url url: String,
     ): TelegramResponse<TelegramUser>
 
+    /**
+     * Retrieves the bot's recent updates (incoming messages, etc.).
+     * Used during setup to discover the user's private chat ID after
+     * they send `/start` to the bot. Free, no rate limit cost.
+     */
+    @POST
+    suspend fun getUpdates(
+        @Url url: String,
+    ): TelegramResponse<List<Update>>
+
     @POST
     suspend fun sendMessage(
         @Url url: String,

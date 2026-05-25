@@ -5,7 +5,10 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
+import com.swayway.api.telegram.firstPrivateChatId
+import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AppConfig
@@ -50,6 +53,25 @@ sealed interface PendingLocation {
     ) : PendingLocation
 }
 
+/**
+ * UI state for the chat-ID discovery flow. Idle until the user taps
+ * Discover; then in-flight while we call getUpdates; then one of the
+ * three terminal states until the user dismisses or retries.
+ */
+sealed interface ChatIdDiscovery {
+    data object Idle : ChatIdDiscovery
+
+    data object InFlight : ChatIdDiscovery
+
+    data class Success(
+        val chatId: String,
+    ) : ChatIdDiscovery
+
+    data class Failure(
+        val message: String,
+    ) : ChatIdDiscovery
+}
+
 class AppViewModel(
     private val configRepository: ConfigRepository,
     private val secretRepository: SecretRepository,
@@ -73,6 +95,9 @@ class AppViewModel(
 
     private val _pendingLocation = MutableStateFlow<PendingLocation?>(null)
     val pendingLocation: StateFlow<PendingLocation?> = _pendingLocation.asStateFlow()
+
+    private val _chatIdDiscovery = MutableStateFlow<ChatIdDiscovery>(ChatIdDiscovery.Idle)
+    val chatIdDiscovery: StateFlow<ChatIdDiscovery> = _chatIdDiscovery.asStateFlow()
 
     fun updateConfig(newConfig: AppConfig) {
         viewModelScope.launch {
@@ -139,6 +164,65 @@ class AppViewModel(
 
     fun dismissPendingLocation() {
         _pendingLocation.value = null
+    }
+
+    /**
+     * Calls Telegram getUpdates with the user's saved bot token to find
+     * their private chat ID. The user must have sent /start to the bot
+     * first; if no private-chat update exists in the bot's update queue,
+     * we surface a Failure with a hint to re-tap /start. On success, we
+     * write the chat ID into AppConfig directly so the user doesn't have
+     * to copy-paste it.
+     */
+    fun discoverChatId() {
+        viewModelScope.launch {
+            val token =
+                withContext(Dispatchers.IO) {
+                    secretRepository.getSecrets().telegramBotToken
+                }
+            if (token.isNullOrBlank()) {
+                _chatIdDiscovery.value =
+                    ChatIdDiscovery.Failure("Save your Telegram bot token first, then try again.")
+                return@launch
+            }
+
+            _chatIdDiscovery.value = ChatIdDiscovery.InFlight
+            _chatIdDiscovery.value =
+                try {
+                    val response =
+                        withContext(Dispatchers.IO) {
+                            ApiClientFactory
+                                .createTelegramApi()
+                                .getUpdates(telegramMethodUrl(token, "getUpdates"))
+                        }
+                    val chatId = response.result?.firstPrivateChatId()
+                    when {
+                        !response.ok -> {
+                            ChatIdDiscovery.Failure(
+                                response.description ?: "Telegram rejected the request.",
+                            )
+                        }
+
+                        chatId == null -> {
+                            ChatIdDiscovery.Failure(
+                                "No /start message found yet. Open your bot in Telegram, " +
+                                    "tap /start, and try again.",
+                            )
+                        }
+
+                        else -> {
+                            updateConfig(config.value.copy(telegramChatId = chatId))
+                            ChatIdDiscovery.Success(chatId)
+                        }
+                    }
+                } catch (e: Exception) {
+                    ChatIdDiscovery.Failure("Couldn't reach Telegram: ${e.message ?: "unknown error"}")
+                }
+        }
+    }
+
+    fun dismissChatIdDiscovery() {
+        _chatIdDiscovery.value = ChatIdDiscovery.Idle
     }
 
     fun saveSecrets(secrets: Secrets) {

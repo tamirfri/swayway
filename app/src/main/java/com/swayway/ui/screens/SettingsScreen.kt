@@ -1,6 +1,7 @@
 package com.swayway.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,9 +14,12 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -31,13 +36,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.Secrets
 import com.swayway.domain.trimToNull
+import com.swayway.ui.viewmodel.ChatIdDiscovery
 
 @Composable
 fun SettingsScreen(
     currentSecrets: Secrets,
     telegramChatId: String?,
+    chatIdDiscovery: ChatIdDiscovery,
     onTelegramChatIdChanged: (String?) -> Unit,
     onSecretsSaved: (Secrets) -> Unit,
+    onDiscoverChatId: () -> Unit,
 ) {
     var savedSecrets by remember(currentSecrets) {
         mutableStateOf(currentSecrets.normalized())
@@ -109,13 +117,25 @@ fun SettingsScreen(
             value = telegramChatId.orEmpty(),
             onValueChange = { onTelegramChatIdChanged(it.trimToNull()) },
             label = { Text("Telegram Chat ID") },
-            supportingText = { Text("Send /start to your bot, then paste the private chat ID.") },
+            supportingText = {
+                Text(
+                    "Send /start to your bot in Telegram, then tap Discover below. " +
+                        "Or paste the private chat ID manually.",
+                )
+            },
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .testTag("telegram-chat-id-field"),
             leadingIcon = { Icon(Icons.Rounded.Notifications, contentDescription = null) },
             singleLine = true,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ChatIdDiscoveryRow(
+            discovery = chatIdDiscovery,
+            onDiscover = onDiscoverChatId,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -135,6 +155,68 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+private fun ChatIdDiscoveryRow(
+    discovery: ChatIdDiscovery,
+    onDiscover: () -> Unit,
+) {
+    Column {
+        OutlinedButton(
+            onClick = onDiscover,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = discovery !is ChatIdDiscovery.InFlight,
+        ) {
+            if (discovery is ChatIdDiscovery.InFlight) {
+                CircularProgressIndicator(
+                    modifier = Modifier.height(20.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Asking Telegram…")
+            } else {
+                Icon(Icons.Rounded.Search, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Discover Chat ID")
+            }
+        }
+
+        when (discovery) {
+            is ChatIdDiscovery.Idle, is ChatIdDiscovery.InFlight -> {
+                Unit
+            }
+
+            is ChatIdDiscovery.Success -> {
+                StatusText(
+                    text = "Found chat ID ${discovery.chatId} — saved.",
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            is ChatIdDiscovery.Failure -> {
+                StatusText(
+                    text = discovery.message,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusText(
+    text: String,
+    color: androidx.compose.ui.graphics.Color,
+) {
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = color,
+        )
+    }
+}
+
 private fun Secrets.normalized(): Secrets =
     Secrets(
         googleRoutesApiKey = googleRoutesApiKey?.trimToNull(),
@@ -148,8 +230,10 @@ fun SettingsPreview() {
         SettingsScreen(
             currentSecrets = Secrets("key", "token"),
             telegramChatId = "123456789",
+            chatIdDiscovery = ChatIdDiscovery.Idle,
             onTelegramChatIdChanged = {},
             onSecretsSaved = {},
+            onDiscoverChatId = {},
         )
     }
 }
