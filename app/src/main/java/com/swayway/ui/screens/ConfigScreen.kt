@@ -60,6 +60,7 @@ fun ConfigScreen(
     onConfigChanged: (AppConfig) -> Unit,
     onApplyPendingLocationTo: (LocationTarget) -> Unit,
     onDismissPendingLocation: () -> Unit,
+    onPasteSharedText: (String) -> Unit,
 ) {
     Column(
         modifier =
@@ -101,6 +102,7 @@ fun ConfigScreen(
             icon = Icons.Rounded.Home,
             location = config.homeLocation,
             onLocationChanged = { onConfigChanged(config.copy(homeLocation = it)) },
+            onPasteSharedText = onPasteSharedText,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -112,6 +114,7 @@ fun ConfigScreen(
             icon = Icons.Rounded.Work,
             location = config.workLocation,
             onLocationChanged = { onConfigChanged(config.copy(workLocation = it)) },
+            onPasteSharedText = onPasteSharedText,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -352,6 +355,7 @@ fun LocationSection(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     location: Location?,
     onLocationChanged: (Location) -> Unit,
+    onPasteSharedText: (String) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -364,6 +368,7 @@ fun LocationSection(
     var nameText by remember(location) { mutableStateOf(location?.name.orEmpty()) }
     var latText by remember(location) { mutableStateOf(location?.latitude?.toString().orEmpty()) }
     var lonText by remember(location) { mutableStateOf(location?.longitude?.toString().orEmpty()) }
+    var pasteText by remember { mutableStateOf("") }
 
     fun emitIfComplete() {
         val lat = latText.toDoubleOrNull() ?: return
@@ -382,7 +387,7 @@ fun LocationSection(
                 Uri.parse("geo:0,0?q=")
             }
         val intent = Intent(Intent.ACTION_VIEW, uri)
-        context.startActivity(Intent.createChooser(intent, "Pick a place"))
+        context.startActivity(Intent.createChooser(intent, "Open Google Maps"))
     }
 
     Column {
@@ -398,16 +403,72 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // Honest hint card explaining why this is a multi-step flow. Maps has
+        // no "pick a place and return" mode, so we tell the user what to do
+        // instead of pretending the button does something it doesn't.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = "Three ways to set this location:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text =
+                        "1. Open Google Maps below, long-press to drop a pin, " +
+                            "tap Share, pick SwayWay.\n" +
+                            "2. Paste a Maps share link or coordinate pair below.\n" +
+                            "3. Type Name + Latitude + Longitude manually.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         OutlinedButton(
             onClick = ::openInMaps,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.Rounded.Map, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Pick on Google Maps")
+            Text("Open Google Maps")
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        // Paste path: lets the user share into the clipboard and submit here
+        // rather than re-launching SwayWay via the system Sharesheet. Same
+        // resolveSharedLocation pipeline, same confirmation card.
+        OutlinedTextField(
+            value = pasteText,
+            onValueChange = { pasteText = it },
+            label = { Text("Paste Maps link or coordinates") },
+            placeholder = { Text("e.g. 32.0853, 34.7818") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            trailingIcon = {
+                if (pasteText.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            onPasteSharedText(pasteText)
+                            pasteText = ""
+                        },
+                    ) {
+                        Text("Resolve")
+                    }
+                }
+            },
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         OutlinedTextField(
             value = nameText,

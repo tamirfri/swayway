@@ -133,6 +133,7 @@ fun SwayWayNavHost(
                                     onConfigChanged = { viewModel.updateConfig(it) },
                                     onApplyPendingLocationTo = { viewModel.applyPendingLocationTo(it) },
                                     onDismissPendingLocation = { viewModel.dismissPendingLocation() },
+                                    onPasteSharedText = { viewModel.receiveSharedText(it) },
                                 )
                             },
                         )
