@@ -3,6 +3,7 @@
 .idea/
 .agent/
 .DS_Store
+.kotlin/
 build/
 /captures
 .externalNativeBuild

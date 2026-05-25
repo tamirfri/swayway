@@ -9,7 +9,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 
 /**
@@ -43,42 +43,46 @@ class RouteSampleDaoTest {
         db.close()
     }
 
-    @ParameterizedTest(name = "[{index}] listSamples — {0}")
-    @CsvSource(
-        // description                                          | "ts:dur;ts:dur;..." (insert order)
-        "'single sample',                                       '1000:1500'",
-        "'two samples in chronological order',                  '1000:1500;2000:1800'",
-        "'two samples inserted reverse-chronological',          '2000:1800;1000:1500'",
-        "'three samples crossing midnight',                     '1700000000000:1500;1700086400000:2100;1699913600000:1200'",
+    @ParameterizedTest(name = "[{index}] listSamples({0})")
+    @ValueSource(
+        strings = [
+            // "ts:dur;ts:dur;..." in insert order.
+            // Single sample.
+            "1000:1500",
+            // Two samples in chronological order.
+            "1000:1500;2000:1800",
+            // Two samples inserted reverse-chronological.
+            "2000:1800;1000:1500",
+            // Three samples crossing midnight.
+            "1700000000000:1500;1700086400000:2100;1699913600000:1200",
+        ],
     )
-    fun listSamplesReturnsNewestFirstRegardlessOfInsertOrder(
-        @Suppress("UNUSED_PARAMETER") description: String,
-        encoded: String,
-    ) = runTest {
-        val input = encoded.parseSamples()
-        input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
+    fun listSamplesReturnsNewestFirstRegardlessOfInsertOrder(encoded: String) =
+        runTest {
+            val input = encoded.parseSamples()
+            input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
-        val expected = input.sortedByDescending { it.timestamp }
-        assertEquals(expected, dao.listSamples().map { it.toDomain() })
-    }
+            val expected = input.sortedByDescending { it.timestamp }
+            assertEquals(expected, dao.listSamples().map { it.toDomain() })
+        }
 
-    @ParameterizedTest(name = "[{index}] observeSamples — {0}")
-    @CsvSource(
-        "'single sample',                                       '1000:1500'",
-        "'two samples in chronological order',                  '1000:1500;2000:1800'",
-        "'two samples inserted reverse-chronological',          '2000:1800;1000:1500'",
-        "'three samples crossing midnight',                     '1700000000000:1500;1700086400000:2100;1699913600000:1200'",
+    @ParameterizedTest(name = "[{index}] observeSamples({0})")
+    @ValueSource(
+        strings = [
+            "1000:1500",
+            "1000:1500;2000:1800",
+            "2000:1800;1000:1500",
+            "1700000000000:1500;1700086400000:2100;1699913600000:1200",
+        ],
     )
-    fun observeSamplesEmitsCurrentContentsInNewestFirstOrder(
-        @Suppress("UNUSED_PARAMETER") description: String,
-        encoded: String,
-    ) = runTest {
-        val input = encoded.parseSamples()
-        input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
+    fun observeSamplesEmitsCurrentContentsInNewestFirstOrder(encoded: String) =
+        runTest {
+            val input = encoded.parseSamples()
+            input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
-        val expected = input.sortedByDescending { it.timestamp }
-        assertEquals(expected, dao.observeSamples().first().map { it.toDomain() })
-    }
+            val expected = input.sortedByDescending { it.timestamp }
+            assertEquals(expected, dao.observeSamples().first().map { it.toDomain() })
+        }
 
     @Test
     fun clearRemovesAllSamples() =

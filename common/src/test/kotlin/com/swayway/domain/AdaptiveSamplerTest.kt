@@ -16,16 +16,21 @@ class AdaptiveSamplerTest {
             maxDelay = 10.minutes,
         )
 
-    @ParameterizedTest(name = "[{index}] {0}")
+    @ParameterizedTest(name = "[{index}] route={0}s, threshold={1}s -> {2}s")
     @CsvSource(
-        "at threshold clamps to minimum delay,        1800, 1800,    60",
-        "slightly above threshold clamps to min,      1830, 1800,    60",
-        "far above threshold clamps to maximum delay, 2700, 1800,   600",
-        "fractional delay is preserved,               1890, 1800,    90",
-        "missing route duration uses maximum delay,      , 1800,   600",
+        // route(s) | threshold(s) | expected(s)
+        // At threshold clamps to minimum delay.
+        "  1800,      1800,           60",
+        // Slightly above threshold clamps to min.
+        "  1830,      1800,           60",
+        // Far above threshold clamps to maximum delay.
+        "  2700,      1800,          600",
+        // Fractional delay is preserved.
+        "  1890,      1800,           90",
+        // Missing route duration uses maximum delay.
+        "      ,      1800,          600",
     )
     fun calculatesNextDelay(
-        @Suppress("UNUSED_PARAMETER") desc: String,
         routeSeconds: Int?,
         thresholdSeconds: Int,
         expectedSeconds: Int,
