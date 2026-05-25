@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,16 +50,19 @@ import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
+import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 
 @Composable
 fun ConfigScreen(
     config: AppConfig,
     pendingLocation: PendingLocation?,
+    pasteStatus: Map<LocationTarget, PasteStatus>,
     onConfigChanged: (AppConfig) -> Unit,
     onApplyPendingLocationTo: (LocationTarget) -> Unit,
     onDismissPendingLocation: () -> Unit,
-    onPasteSharedText: (String) -> Unit,
+    onPasteForTarget: (String, LocationTarget) -> Unit,
+    onDismissPasteStatus: (LocationTarget) -> Unit,
 ) {
     Column(
         modifier =
@@ -79,9 +83,10 @@ fun ConfigScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Pending-location confirmation card. Surfaces at the top of the
-        // screen when the user has just shared a location into SwayWay,
-        // before any of the static config sections.
+        // Global confirmation card — Sharesheet path only. The user shared a
+        // location from outside the screen (Maps app → Share → SwayWay), so
+        // we don't know whether they meant Home or Work; the card asks.
+        // Paste-into-section bypasses this entirely.
         if (pendingLocation != null) {
             Spacer(modifier = Modifier.height(16.dp))
             PendingLocationCard(
@@ -95,12 +100,21 @@ fun ConfigScreen(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(24.dp))
 
+        // One hint card for the whole Locations group (was duplicated per
+        // LocationSection before — same content twice was noise).
+        LocationsHintCard()
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         LocationSection(
             title = "Home Location",
             icon = Icons.Rounded.Home,
+            target = LocationTarget.Home,
             location = config.homeLocation,
+            pasteStatus = pasteStatus[LocationTarget.Home] ?: PasteStatus.Idle,
             onLocationChanged = { onConfigChanged(config.copy(homeLocation = it)) },
-            onPasteSharedText = onPasteSharedText,
+            onPasteForTarget = onPasteForTarget,
+            onDismissPasteStatus = onDismissPasteStatus,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -110,9 +124,12 @@ fun ConfigScreen(
         LocationSection(
             title = "Work Location",
             icon = Icons.Rounded.Work,
+            target = LocationTarget.Work,
             location = config.workLocation,
+            pasteStatus = pasteStatus[LocationTarget.Work] ?: PasteStatus.Idle,
             onLocationChanged = { onConfigChanged(config.copy(workLocation = it)) },
-            onPasteSharedText = onPasteSharedText,
+            onPasteForTarget = onPasteForTarget,
+            onDismissPasteStatus = onDismissPasteStatus,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -139,8 +156,8 @@ fun ConfigScreen(
         Slider(
             value = config.alertThresholdMinutes.toFloat(),
             onValueChange = { onConfigChanged(config.copy(alertThresholdMinutes = it.toInt())) },
-            valueRange = 1f..30f,
-            steps = 29,
+            valueRange = 1f..40f,
+            steps = 39,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -341,13 +358,51 @@ private fun SettingHeader(
     }
 }
 
+/**
+ * One-time-shown hint card for the whole Locations group. Replaces the old
+ * per-section duplicate. Three independent paths — bullet markers (not
+ * numbers) signal "pick whichever fits", not sequential steps.
+ */
+@Composable
+private fun LocationsHintCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            ),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "Setting a location — three options:",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    "• Open Google Maps in a section, long-press to drop a pin, " +
+                        "tap Share, pick SwayWay (auto-fills whichever section the " +
+                        "card asks about).\n" +
+                        "• Paste a Maps share link or coordinate pair into a " +
+                        "section's Paste field — that section fills in.\n" +
+                        "• Type Name + Latitude + Longitude manually into a section.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
 @Composable
 fun LocationSection(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    target: LocationTarget,
     location: Location?,
+    pasteStatus: PasteStatus,
     onLocationChanged: (Location) -> Unit,
-    onPasteSharedText: (String) -> Unit,
+    onPasteForTarget: (String, LocationTarget) -> Unit,
+    onDismissPasteStatus: (LocationTarget) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -395,36 +450,6 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Honest hint card. Three independent paths — any one sets the
-        // location. Bullet markers (not numbers) signal "pick whichever
-        // works for you", not "do all three in order".
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                ),
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = "Pick any one of these:",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text =
-                        "• Open Google Maps below, long-press to drop a pin, " +
-                            "tap Share, pick SwayWay.\n" +
-                            "• Paste a Maps share link or coordinate pair below.\n" +
-                            "• Type Name + Latitude + Longitude manually.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         OutlinedButton(
             onClick = ::openInMaps,
             modifier = Modifier.fillMaxWidth(),
@@ -436,9 +461,10 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Paste path: lets the user share into the clipboard and submit here
-        // rather than re-launching SwayWay via the system Sharesheet. Same
-        // resolveSharedLocation pipeline, same confirmation card.
+        // Paste path: typed target → auto-applies to this section's slot on
+        // success, surfaces a per-section Failure inline on parse error.
+        // No global card, no Home/Work picker — the user already told us
+        // which slot they meant by pasting here.
         OutlinedTextField(
             value = pasteText,
             onValueChange = { pasteText = it },
@@ -446,11 +472,12 @@ fun LocationSection(
             placeholder = { Text("e.g. 32.0853, 34.7818") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            enabled = pasteStatus !is PasteStatus.InFlight,
             trailingIcon = {
-                if (pasteText.isNotBlank()) {
+                if (pasteText.isNotBlank() && pasteStatus !is PasteStatus.InFlight) {
                     TextButton(
                         onClick = {
-                            onPasteSharedText(pasteText)
+                            onPasteForTarget(pasteText, target)
                             pasteText = ""
                         },
                     ) {
@@ -458,6 +485,11 @@ fun LocationSection(
                     }
                 }
             },
+        )
+
+        PasteStatusLine(
+            status = pasteStatus,
+            onDismiss = { onDismissPasteStatus(target) },
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -499,6 +531,54 @@ fun LocationSection(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
+        }
+    }
+}
+
+/**
+ * Inline feedback for the section's paste flow. Hidden in the Idle state;
+ * shows a small spinner while resolving and an error line on failure with
+ * a Dismiss button that resets the status.
+ */
+@Composable
+private fun PasteStatusLine(
+    status: PasteStatus,
+    onDismiss: () -> Unit,
+) {
+    when (status) {
+        is PasteStatus.Idle -> {
+            Unit
+        }
+
+        is PasteStatus.InFlight -> {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.height(16.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Resolving…",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        is PasteStatus.Failure -> {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Couldn't read coordinates from that input.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            }
         }
     }
 }

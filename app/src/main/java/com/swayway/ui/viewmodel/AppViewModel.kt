@@ -17,6 +17,7 @@ import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.OkHttpShortLinkExpander
 import com.swayway.domain.Secrets
+import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.resolveSharedLocation
 import com.swayway.security.SecretRepository
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -51,6 +53,23 @@ sealed interface PendingLocation {
     data class Unparseable(
         val sourceText: String,
     ) : PendingLocation
+}
+
+/**
+ * Per-LocationSection status for the paste-to-resolve flow. Each section
+ * (Home/Work) drives its own status independently; this is keyed by
+ * [LocationTarget] inside the ViewModel rather than carried on a global
+ * channel because the user already told us which slot they meant when
+ * they pasted into a specific section.
+ */
+sealed interface PasteStatus {
+    data object Idle : PasteStatus
+
+    data object InFlight : PasteStatus
+
+    data class Failure(
+        val sourceText: String,
+    ) : PasteStatus
 }
 
 /**
@@ -93,8 +112,17 @@ class AppViewModel(
         routeHistoryRepository.historyFlow
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), History())
 
+    // Drives the global confirmation card at the top of ConfigScreen — used
+    // ONLY by the Sharesheet entrypoint, where we don't know which slot the
+    // user meant. The paste path bypasses this entirely (it has a target).
     private val _pendingLocation = MutableStateFlow<PendingLocation?>(null)
     val pendingLocation: StateFlow<PendingLocation?> = _pendingLocation.asStateFlow()
+
+    // Per-section paste resolution status. LocationSection collects its own
+    // entry by target; success applies directly and resets to Idle, so the
+    // observable states are Idle / InFlight / Failure.
+    private val _pasteStatus = MutableStateFlow<Map<LocationTarget, PasteStatus>>(emptyMap())
+    val pasteStatus: StateFlow<Map<LocationTarget, PasteStatus>> = _pasteStatus.asStateFlow()
 
     private val _chatIdDiscovery = MutableStateFlow<ChatIdDiscovery>(ChatIdDiscovery.Idle)
     val chatIdDiscovery: StateFlow<ChatIdDiscovery> = _chatIdDiscovery.asStateFlow()
@@ -106,16 +134,14 @@ class AppViewModel(
     }
 
     /**
-     * Handle text shared into SwayWay (e.g. from Google Maps' Sharesheet).
-     * Resolution (including any short-link follow) happens off Main; the
-     * resulting [PendingLocation] is published for ConfigScreen to confirm.
+     * Handle text shared into SwayWay from outside the screen (Google Maps'
+     * Sharesheet → MainActivity intent filter). The share path doesn't know
+     * which slot the user intends, so the result lands on the global
+     * `pendingLocation` card with a Home/Work picker.
      */
     fun receiveSharedText(text: String) {
         viewModelScope.launch {
-            val resolved =
-                withContext(Dispatchers.IO) {
-                    resolveSharedLocation(text, shortLinkExpander)
-                }
+            val resolved = resolveText(text)
             _pendingLocation.value =
                 if (resolved != null) {
                     PendingLocation.Resolved(
@@ -130,27 +156,81 @@ class AppViewModel(
     }
 
     /**
-     * Apply a confirmed pending location to the chosen Home/Work slot. The
-     * existing name is preserved if set; otherwise we seed it with the target
-     * label so isReadyPlace() passes immediately and the user can rename later.
+     * Handle text the user pasted into a specific [LocationSection]'s field.
+     * The target is typed, so on success we apply directly to that slot
+     * without involving the global card. Status (in-flight / failure) is
+     * surfaced per-section via [pasteStatus] so each LocationSection can
+     * render its own feedback inline.
+     */
+    fun receivePastedTextFor(
+        text: String,
+        target: LocationTarget,
+    ) {
+        viewModelScope.launch {
+            updatePasteStatus(target, PasteStatus.InFlight)
+            val resolved = resolveText(text)
+            if (resolved != null) {
+                applyResolvedTo(target, resolved.latLng, resolved.name)
+                updatePasteStatus(target, PasteStatus.Idle)
+            } else {
+                updatePasteStatus(target, PasteStatus.Failure(text))
+            }
+        }
+    }
+
+    fun dismissPasteStatus(target: LocationTarget) {
+        updatePasteStatus(target, PasteStatus.Idle)
+    }
+
+    private fun updatePasteStatus(
+        target: LocationTarget,
+        status: PasteStatus,
+    ) {
+        _pasteStatus.update { current ->
+            if (status == PasteStatus.Idle) current - target else current + (target to status)
+        }
+    }
+
+    private suspend fun resolveText(text: String): SharedLocation? =
+        withContext(Dispatchers.IO) {
+            resolveSharedLocation(text, shortLinkExpander)
+        }
+
+    /**
+     * Apply a confirmed pending location (from the Sharesheet path) to the
+     * chosen Home/Work slot, then dismiss the global card. Paste path uses
+     * [applyResolvedTo] directly without going through this card-bound
+     * helper.
      */
     fun applyPendingLocationTo(target: LocationTarget) {
         val pending = _pendingLocation.value as? PendingLocation.Resolved ?: return
+        applyResolvedTo(target = target, latLng = pending.latLng, sharedName = pending.name)
+        _pendingLocation.value = null
+    }
+
+    /**
+     * Write a resolved (latLng + optional name) into the chosen slot.
+     * Priority for the slot's [Location.name]: name from the share itself
+     * > existing slot name > target label fallback ("Home" / "Work"). The
+     * shared name wins because it's literally what the user tapped Share
+     * on; the fallbacks only kick in for bare coords / dropped pins.
+     */
+    private fun applyResolvedTo(
+        target: LocationTarget,
+        latLng: LatLng,
+        sharedName: String?,
+    ) {
         val current = config.value
-        // Priority: name extracted from the share itself > existing slot name
-        // > target label fallback. The shared name is the most user-meaningful
-        // (it's literally what they tapped Share on); we only fall back when
-        // the share didn't carry one (bare coords, dropped pin).
         val name =
-            pending.name?.takeIf { it.isNotBlank() }
+            sharedName?.takeIf { it.isNotBlank() }
                 ?: when (target) {
                     LocationTarget.Home -> current.homeLocation?.name?.takeIf { it.isNotBlank() } ?: "Home"
                     LocationTarget.Work -> current.workLocation?.name?.takeIf { it.isNotBlank() } ?: "Work"
                 }
         val newLocation =
             Location(
-                latitude = pending.latLng.latitude,
-                longitude = pending.latLng.longitude,
+                latitude = latLng.latitude,
+                longitude = latLng.longitude,
                 name = name,
             )
         val updated =
@@ -159,7 +239,6 @@ class AppViewModel(
                 LocationTarget.Work -> current.copy(workLocation = newLocation)
             }
         updateConfig(updated)
-        _pendingLocation.value = null
     }
 
     fun dismissPendingLocation() {
