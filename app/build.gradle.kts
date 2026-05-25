@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.devtools.ksp)
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.android.junit5)
 }
 
 android {
@@ -16,7 +17,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"
     }
 
     buildTypes {
@@ -34,6 +35,20 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+
+    packaging {
+        resources {
+            // Multiple JUnit 5 jars ship the same META-INF metadata; exclude
+            // them all rather than picking one arbitrarily.
+            excludes +=
+                listOf(
+                    "META-INF/LICENSE.md",
+                    "META-INF/LICENSE-notice.md",
+                    "META-INF/AL2.0",
+                    "META-INF/LGPL2.1",
+                )
+        }
     }
 }
 
@@ -80,12 +95,18 @@ dependencies {
     "ksp"(libs.androidx.room.compiler)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(kotlin("test"))
     androidTestImplementation(libs.androidx.test.monitor)
-    androidTestImplementation(libs.junit4)
+    androidTestImplementation(libs.junit.jupiter.api)
+    androidTestImplementation(libs.junit.jupiter.params)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 
+    androidTestRuntimeOnly(kotlin("test-junit5"))
     androidTestRuntimeOnly(libs.androidx.test.core)
     androidTestRuntimeOnly(libs.androidx.test.runner)
+    androidTestRuntimeOnly(libs.junit.jupiter.engine)
+    androidTestRuntimeOnly(libs.mannodermaus.junit5.android.test.core)
+    androidTestRuntimeOnly(libs.mannodermaus.junit5.android.test.runner)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
