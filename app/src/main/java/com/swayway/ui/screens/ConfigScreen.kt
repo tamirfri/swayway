@@ -169,9 +169,11 @@ fun ConfigScreen(
             label = "Alert Threshold: ${config.alertThresholdMinutes} min",
             infoTitle = "Alert threshold",
             infoBody =
-                "If the live commute duration is at or below this value, " +
-                    "SwayWay sends a Telegram alert. Cooldown still applies " +
-                    "to suppress repeats within the same window.",
+                "If the live commute duration is at or below this value, the " +
+                    "first Telegram log message in the current watch window is " +
+                    "loud (notification on). Subsequent below-threshold checks " +
+                    "in the same window are sent silently so the chat record " +
+                    "stays complete without buzzing the phone.",
         )
         Slider(
             value = config.alertThresholdMinutes.toFloat(),
@@ -248,24 +250,6 @@ private fun AdvancedSection(
         // 1 min floor to keep cadence tight; 120 min ceiling per the request.
         valueRange = 1f..120f,
         steps = 118,
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    SettingHeader(
-        icon = Icons.Rounded.Timer,
-        label = "Alert Cooldown: ${config.alertCooldownMinutes} min",
-        infoTitle = "Alert cooldown",
-        infoBody =
-            "Minimum time between two Telegram alerts. Prevents the same " +
-                "threshold-crossing from firing repeatedly across consecutive " +
-                "samples in the same window.",
-    )
-    Slider(
-        value = config.alertCooldownMinutes.toFloat(),
-        onValueChange = { onConfigChanged(config.copy(alertCooldownMinutes = it.toInt())) },
-        valueRange = 5f..120f,
-        steps = 115,
     )
 }
 

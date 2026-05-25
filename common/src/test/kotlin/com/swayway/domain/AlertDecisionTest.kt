@@ -1,73 +1,198 @@
 package com.swayway.domain
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class AlertDecisionTest {
-    private val configuredAt = 1_700_000_000_000L
+    private val zone: ZoneId = ZoneId.of("Asia/Jerusalem")
+    private val configuredAt: ZonedDateTime =
+        LocalDateTime.of(2026, 1, 5, 8, 30).atZone(zone) // Mon 08:30 — inside H→W window
+
     private val readyConfig =
         AppConfig(
             telegramChatId = "12345",
             alertThresholdMinutes = 30,
-            alertCooldownMinutes = 30,
+            // homeToWorkWindow = 08:00..11:00 by default; workToHomeWindow = 16:00..20:00
         )
 
     @Test
-    fun missingChatIdIsNotConfigured() {
-        assertEquals(
-            AlertDecision.NotConfigured,
-            readyConfig.copy(telegramChatId = null).alertDecision(durationSeconds = 600, nowEpochMillis = configuredAt),
+    fun missingChatIdSkips() {
+        val decision =
+            readyConfig.copy(telegramChatId = null).alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 600,
+                now = configuredAt,
+            )
+        assertEquals(AlertDecision.Skip, decision)
+    }
+
+    @Test
+    fun missingDurationSkips() {
+        val decision =
+            readyConfig.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = null,
+                now = configuredAt,
+            )
+        assertEquals(AlertDecision.Skip, decision)
+    }
+
+    @Test
+    fun belowThresholdFirstTimeIsLoudAndPins() {
+        val decision =
+            readyConfig.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 25 * 60, // 25 min ≤ 30 threshold
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(decision.loud)
+        assertTrue(decision.pinAfterSend)
+        assertEquals("12345", decision.chatId)
+        assertTrue(decision.text.contains("25 min"))
+        assertTrue(decision.text.contains("threshold 30"))
+        assertTrue(decision.text.contains("✅"))
+        assertTrue(decision.text.contains("🏠→🏢"))
+    }
+
+    @Test
+    fun belowThresholdRepeatInSameWindowIsSilent() {
+        // Loud alert was 5 minutes ago — same window-day → downgrade to silent.
+        val priorLoudInstant = configuredAt.minusMinutes(5).toInstant().toEpochMilli()
+        val cfg = readyConfig.copy(lastLoudAtEpochMillis = priorLoudInstant)
+
+        val decision =
+            cfg.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 25 * 60,
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(!decision.loud, "expected silent on repeat below-threshold; got loud")
+        assertTrue(!decision.pinAfterSend)
+    }
+
+    @Test
+    fun belowThresholdNextDayIsLoudAgain() {
+        // Loud alert was yesterday — today's window-start has rolled past it.
+        val yesterday = configuredAt.minusDays(1).toInstant().toEpochMilli()
+        val cfg = readyConfig.copy(lastLoudAtEpochMillis = yesterday)
+
+        val decision =
+            cfg.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 25 * 60,
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(decision.loud)
+        assertTrue(decision.pinAfterSend)
+    }
+
+    @Test
+    fun aboveThresholdLogsSilently() {
+        val decision =
+            readyConfig.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 35 * 60, // 35 min > 30 threshold
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(!decision.loud)
+        assertTrue(!decision.pinAfterSend)
+        assertTrue(decision.text.contains("⚠️"))
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}min duration {1}thresh -> below={2}")
+    @CsvSource(
+        // duration | threshold | belowThreshold (=loud-eligible)
+        "29, 30, true",
+        "30, 30, true", // boundary: == threshold counts as below
+        "31, 30, false",
+        "1, 30, true",
+        "30, 1, false",
+    )
+    fun thresholdBoundaryIsInclusive(
+        durationMinutes: Int,
+        thresholdMinutes: Int,
+        expectedBelow: Boolean,
+    ) {
+        val decision =
+            readyConfig
+                .copy(alertThresholdMinutes = thresholdMinutes)
+                .alertDecision(
+                    direction = Direction.HomeToWork,
+                    durationSeconds = durationMinutes * 60,
+                    now = configuredAt,
+                )
+        assertIs<AlertDecision.Log>(decision)
+        assertEquals(expectedBelow, decision.loud, "loud should follow belowThreshold for first-of-window")
+    }
+
+    @ParameterizedTest
+    @EnumSource(Direction::class)
+    fun directionEmojiInMessage(direction: Direction) {
+        val decision =
+            readyConfig.alertDecision(
+                direction = direction,
+                durationSeconds = 25 * 60,
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        val expectedArrow =
+            when (direction) {
+                Direction.HomeToWork -> "🏠→🏢"
+                Direction.WorkToHome -> "🏢→🏠"
+            }
+        assertTrue(
+            decision.text.contains(expectedArrow),
+            "expected $expectedArrow in '${decision.text}'",
         )
     }
 
     @Test
-    fun missingDurationIsNotConfigured() {
-        assertEquals(
-            AlertDecision.NotConfigured,
-            readyConfig.alertDecision(durationSeconds = null, nowEpochMillis = configuredAt),
-        )
+    fun errorLogIsSilentAndIncludesCause() {
+        val decision =
+            readyConfig.errorLog(
+                direction = Direction.HomeToWork,
+                error = RuntimeException("Routes API timeout"),
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(!decision.loud)
+        assertTrue(!decision.pinAfterSend)
+        assertTrue(decision.text.contains("❌"))
+        assertTrue(decision.text.contains("Routes API timeout"))
     }
 
     @Test
-    fun durationAboveThresholdDoesNotAlert() {
-        // 31 minutes > 30 threshold
-        assertEquals(
-            AlertDecision.AboveThreshold,
-            readyConfig.alertDecision(durationSeconds = 31 * 60, nowEpochMillis = configuredAt),
-        )
+    fun errorLogWithoutChatSkips() {
+        val decision =
+            readyConfig.copy(telegramChatId = null).errorLog(
+                direction = Direction.HomeToWork,
+                error = RuntimeException("nope"),
+                now = configuredAt,
+            )
+        assertEquals(AlertDecision.Skip, decision)
     }
 
     @Test
-    fun durationAtOrBelowThresholdSendsAlert() {
-        val decision = readyConfig.alertDecision(durationSeconds = 25 * 60, nowEpochMillis = configuredAt)
-        assertEquals(AlertDecision.Send(durationMinutes = 25, chatId = "12345"), decision)
-    }
-
-    @Test
-    fun cooldownSuppressesRepeats() {
-        // Last alert was 10 minutes ago, cooldown is 30 → suppress.
-        val cfg = readyConfig.copy(lastAlertAtEpochMillis = configuredAt - (10 * 60_000L))
-        val decision = cfg.alertDecision(durationSeconds = 25 * 60, nowEpochMillis = configuredAt)
-        assertIs<AlertDecision.Suppressed>(decision)
-        assertEquals(10 * 60_000L, decision.sinceLastAlertMillis)
-    }
-
-    @Test
-    fun cooldownExpiredSendsAgain() {
-        // Last alert was 31 minutes ago, cooldown is 30 → send.
-        val cfg = readyConfig.copy(lastAlertAtEpochMillis = configuredAt - (31 * 60_000L))
-        val decision = cfg.alertDecision(durationSeconds = 25 * 60, nowEpochMillis = configuredAt)
-        assertIs<AlertDecision.Send>(decision)
-        assertEquals(25, decision.durationMinutes)
-    }
-
-    @Test
-    fun cooldownBoundaryIsExclusive() {
-        // Exactly 30 minutes ago: not suppressed (cooldown elapsed).
-        val cfg = readyConfig.copy(lastAlertAtEpochMillis = configuredAt - (30 * 60_000L))
-        val decision = cfg.alertDecision(durationSeconds = 25 * 60, nowEpochMillis = configuredAt)
-        assertTrue(decision is AlertDecision.Send, "expected Send at exact cooldown boundary, got $decision")
+    fun errorLogFallsBackToClassNameWhenMessageBlank() {
+        val decision =
+            readyConfig.errorLog(
+                direction = Direction.HomeToWork,
+                error = IllegalStateException(),
+                now = configuredAt,
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(decision.text.contains("IllegalStateException"))
     }
 }

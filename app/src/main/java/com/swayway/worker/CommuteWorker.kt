@@ -23,6 +23,7 @@ import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
 import com.swayway.domain.activeDirection
 import com.swayway.domain.alertDecision
+import com.swayway.domain.errorLog
 import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
@@ -92,6 +93,15 @@ class CommuteWorker(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Route check failed; rescheduling at maxDelay", e)
+                // Telegram is the canonical observability stream — silent
+                // failures would leave the user with logcat as the only
+                // signal. Send a silent error log instead.
+                sendLog(
+                    decision = config.errorLog(direction = direction, error = e, now = now),
+                    config = config,
+                    nowEpochMillis = now.toInstant().toEpochMilli(),
+                    telegramToken = telegramToken,
+                )
                 null
             }
 
@@ -147,9 +157,16 @@ class CommuteWorker(
                 )
             }
 
-            maybeSendAlert(
+            val nowZoned = ZonedDateTime.now()
+            sendLog(
+                decision =
+                    config.alertDecision(
+                        direction = direction,
+                        durationSeconds = durationSeconds,
+                        now = nowZoned,
+                    ),
                 config = config,
-                durationSeconds = durationSeconds,
+                nowEpochMillis = nowZoned.toInstant().toEpochMilli(),
                 telegramToken = telegramToken,
             )
         }
@@ -157,58 +174,88 @@ class CommuteWorker(
         return parsedDuration
     }
 
-    private suspend fun maybeSendAlert(
+    /**
+     * Dispatch one [AlertDecision] to Telegram. The Telegram chat is the
+     * user's log stream: every check produces a message, loud or silent.
+     * Loud messages additionally roll the pin forward (unpin previous,
+     * pin new) so the chat's pinned slot always reflects the latest
+     * threshold-crossing event.
+     *
+     * Errors talking to Telegram are logged but never thrown — the worker
+     * has already done its primary job (Routes call + Room write); failing
+     * to deliver the log shouldn't crash the chain.
+     */
+    private suspend fun sendLog(
+        decision: AlertDecision,
         config: AppConfig,
-        durationSeconds: Int?,
+        nowEpochMillis: Long,
         telegramToken: String,
     ) {
-        val now = System.currentTimeMillis()
-        val decision = config.alertDecision(durationSeconds = durationSeconds, nowEpochMillis = now)
-        when (decision) {
-            is AlertDecision.NotConfigured, AlertDecision.AboveThreshold -> {
-                return
-            }
+        if (decision !is AlertDecision.Log) return
 
-            is AlertDecision.Suppressed -> {
-                Log.d(TAG, "Within cooldown (${decision.sinceLastAlertMillis} ms since last); skipping alert")
-                return
-            }
-
-            is AlertDecision.Send -> {
-                sendAndPin(decision = decision, config = config, now = now, telegramToken = telegramToken)
-            }
-        }
-    }
-
-    private suspend fun sendAndPin(
-        decision: AlertDecision.Send,
-        config: AppConfig,
-        now: Long,
-        telegramToken: String,
-    ) {
-        val message = "Commute is now ${decision.durationMinutes} minutes"
         val response =
-            telegramApi.sendMessage(
-                url = telegramMethodUrl(telegramToken, "sendMessage"),
-                request = SendMessageRequest(decision.chatId, message),
-            )
-
-        val messageResult = response.result
-        if (response.ok && messageResult != null) {
-            configRepository.updateConfig(config.copy(lastAlertAtEpochMillis = now))
             try {
-                telegramApi.pinChatMessage(
-                    url = telegramMethodUrl(telegramToken, "pinChatMessage"),
-                    chatId = decision.chatId,
-                    messageId = messageResult.message_id,
-                    disableNotification = true,
+                telegramApi.sendMessage(
+                    url = telegramMethodUrl(telegramToken, "sendMessage"),
+                    request =
+                        SendMessageRequest(
+                            chat_id = decision.chatId,
+                            text = decision.text,
+                            disable_notification = !decision.loud,
+                        ),
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to pin message", e)
+                Log.e(TAG, "Failed to send Telegram log message", e)
+                return
+            }
+
+        val messageResult = response.result
+        if (!response.ok || messageResult == null) {
+            Log.w(TAG, "Telegram sendMessage returned not-ok: ${response.description}")
+            return
+        }
+
+        if (!decision.pinAfterSend) return
+
+        val previousLoudId = config.lastLoudMessageId
+        val newLoudId = messageResult.message_id
+
+        // Roll the pin: unpin previous loud message (best-effort), pin new.
+        if (previousLoudId != null) {
+            try {
+                telegramApi.unpinChatMessage(
+                    url = telegramMethodUrl(telegramToken, "unpinChatMessage"),
+                    chatId = decision.chatId,
+                    messageId = previousLoudId,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to unpin previous loud message $previousLoudId", e)
             }
         }
+
+        try {
+            telegramApi.pinChatMessage(
+                url = telegramMethodUrl(telegramToken, "pinChatMessage"),
+                chatId = decision.chatId,
+                messageId = newLoudId,
+                disableNotification = true,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to pin loud message $newLoudId", e)
+        }
+
+        configRepository.updateConfig(
+            config.copy(
+                lastLoudAtEpochMillis = nowEpochMillis,
+                lastLoudMessageId = newLoudId,
+            ),
+        )
     }
 
     private fun scheduleNextCheck(

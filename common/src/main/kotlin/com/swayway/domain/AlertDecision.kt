@@ -1,42 +1,149 @@
 package com.swayway.domain
 
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
 /**
- * Outcome of evaluating whether the worker should fire a Telegram alert for the
- * just-sampled commute duration. Modeled as a sealed type so call sites can
- * distinguish "no alert wanted" (e.g. above threshold, no chat configured)
- * from "wanted but suppressed" (within cooldown) without re-deriving from
- * fields. Keeping the decision pure lets it live in :common with simple JVM
- * tests rather than instrumented worker tests.
+ * Outcome of evaluating what to do with a single sampled commute duration.
+ *
+ * The Telegram chat is treated as a *log stream*, not an alert system: every
+ * configured check produces a [Log] message; loudness reflects user attention
+ * worthiness. The previous cooldown-based suppression (skip messages we've
+ * already sent recently) was replaced with always-send + loud-once-per-window
+ * — the chat record is always complete, the phone only buzzes for first
+ * threshold-crossings.
+ *
+ * - [Skip] — nothing to send (no chat configured, or no duration to log).
+ * - [Log] — a message to dispatch to Telegram.
+ *   - [Log.loud] drives `disable_notification` (loud=true → notification=on).
+ *   - [Log.pinAfterSend] is `true` only on the *first* loud message per
+ *     watch-window day, so the pinned message always reflects the latest
+ *     threshold-crossing without thrashing on every silent log.
  */
 sealed interface AlertDecision {
-    data object NotConfigured : AlertDecision
+    data object Skip : AlertDecision
 
-    data object AboveThreshold : AlertDecision
-
-    data class Suppressed(
-        val sinceLastAlertMillis: Long,
-    ) : AlertDecision
-
-    data class Send(
-        val durationMinutes: Int,
+    data class Log(
         val chatId: String,
+        val text: String,
+        val loud: Boolean,
+        val pinAfterSend: Boolean,
     ) : AlertDecision
 }
 
+/**
+ * Build the [AlertDecision] for a just-sampled duration.
+ *
+ * @param direction the active watch-window direction at sample time. Used in
+ *   the message body for at-a-glance scanning.
+ * @param durationSeconds parsed Routes API duration; null if the API call
+ *   failed or returned nothing parseable. We still need the [now] in case the
+ *   caller wants to log the failure separately via [errorLog].
+ * @param now wall-clock timestamp the worker is sampling at, in the user's
+ *   local zone — used for the message timestamp and to find today's window
+ *   start (the boundary for "first loud message of this window").
+ */
 fun AppConfig.alertDecision(
+    direction: Direction,
     durationSeconds: Int?,
-    nowEpochMillis: Long,
+    now: ZonedDateTime,
 ): AlertDecision {
     val chatId = telegramChatId
-    if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.NotConfigured
+    if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.Skip
+
     val thresholdSeconds = alertThresholdMinutes * 60
-    if (durationSeconds > thresholdSeconds) return AlertDecision.AboveThreshold
+    val belowThreshold = durationSeconds <= thresholdSeconds
+    val durationMinutes = durationSeconds / 60
 
-    val cooldownMillis = alertCooldownMinutes.toLong() * 60_000L
-    val sinceLast = lastAlertAtEpochMillis?.let { nowEpochMillis - it }
-    if (sinceLast != null && sinceLast < cooldownMillis) {
-        return AlertDecision.Suppressed(sinceLastAlertMillis = sinceLast)
-    }
+    val firstLoudOfWindow =
+        belowThreshold && !alreadyLoudInTodaysWindow(direction = direction, now = now)
 
-    return AlertDecision.Send(durationMinutes = durationSeconds / 60, chatId = chatId)
+    return AlertDecision.Log(
+        chatId = chatId,
+        text =
+            formatLogLine(
+                direction = direction,
+                durationMinutes = durationMinutes,
+                thresholdMinutes = alertThresholdMinutes,
+                belowThreshold = belowThreshold,
+                now = now,
+            ),
+        loud = firstLoudOfWindow,
+        pinAfterSend = firstLoudOfWindow,
+    )
+}
+
+/**
+ * Build a silent error log for a failed route check. The Telegram chat is the
+ * canonical observability artifact — silent failures in the worker would
+ * leave the user with no way to notice except scrolling logcat.
+ */
+fun AppConfig.errorLog(
+    direction: Direction,
+    error: Throwable,
+    now: ZonedDateTime,
+): AlertDecision {
+    val chatId = telegramChatId ?: return AlertDecision.Skip
+    val arrow =
+        when (direction) {
+            Direction.HomeToWork -> "🏠→🏢"
+            Direction.WorkToHome -> "🏢→🏠"
+        }
+    val cause = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName.orEmpty()
+    return AlertDecision.Log(
+        chatId = chatId,
+        text = "$arrow ❌ $cause  ${formatHHmm(now)}",
+        loud = false,
+        pinAfterSend = false,
+    )
+}
+
+private fun formatLogLine(
+    direction: Direction,
+    durationMinutes: Int,
+    thresholdMinutes: Int,
+    belowThreshold: Boolean,
+    now: ZonedDateTime,
+): String {
+    val arrow =
+        when (direction) {
+            Direction.HomeToWork -> "🏠→🏢"
+            Direction.WorkToHome -> "🏢→🏠"
+        }
+    val status = if (belowThreshold) "✅" else "⚠️"
+    return "$arrow $durationMinutes min (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
+}
+
+private fun formatHHmm(now: ZonedDateTime): String = "%02d:%02d".format(now.hour, now.minute)
+
+/**
+ * True iff [lastLoudAtEpochMillis] is on or after today's active window's
+ * start instant. Used to fire only one *loud* message per direction per
+ * window-day; subsequent below-threshold samples downgrade to silent logs.
+ *
+ * If no window applies right now (off-day or off-hours), we conservatively
+ * treat any prior loud message as already-counted — the worker shouldn't be
+ * running outside a window anyway, but if it is, the silent path is safer.
+ */
+private fun AppConfig.alreadyLoudInTodaysWindow(
+    direction: Direction,
+    now: ZonedDateTime,
+): Boolean {
+    val lastLoud = lastLoudAtEpochMillis ?: return false
+    val window =
+        when (direction) {
+            Direction.HomeToWork -> homeToWorkWindow
+            Direction.WorkToHome -> workToHomeWindow
+        } ?: return true
+
+    val windowStartLocal = LocalTime.of(window.startHour, window.startMinute)
+    val windowStartInstant =
+        now
+            .toLocalDate()
+            .atTime(windowStartLocal)
+            .atZone(now.zone ?: ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+    return lastLoud >= windowStartInstant
 }

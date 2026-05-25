@@ -66,9 +66,15 @@ data class AppConfig(
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     val alertThresholdMinutes: Int = 30,
-    // Epoch millis of the most recent alert send; cooldown suppresses repeats.
-    val lastAlertAtEpochMillis: Long? = null,
-    val alertCooldownMinutes: Int = 30,
+    // Epoch millis of the most recent *loud* Telegram log message. Drives
+    // the "loud once per window-day" rule — every check still sends a
+    // message, but only the first one that crosses the threshold each window
+    // is loud. Silent log messages don't update this.
+    val lastLoudAtEpochMillis: Long? = null,
+    // Telegram message_id of the most recent loud message, so the next loud
+    // message can unpin its predecessor before pinning itself. Null if we've
+    // never sent a loud message.
+    val lastLoudMessageId: Long? = null,
     // Watch-window config (brief §7.1). Single set of weekdays applies to
     // both directions; each direction gets its own time range. Defaults
     // mirror the brief: Sun-Thu, 08-11 home→work, 16-20 work→home.

@@ -34,6 +34,18 @@ interface TelegramApi {
         @Query("message_id") messageId: Long,
         @Query("disable_notification") disableNotification: Boolean = false,
     ): TelegramResponse<Boolean>
+
+    /**
+     * Unpin a specific message. Used to roll the pin forward each time a new
+     * loud log message lands — the chat's pinned message always reflects the
+     * latest threshold-crossing event without manual cleanup.
+     */
+    @POST
+    suspend fun unpinChatMessage(
+        @Url url: String,
+        @Query("chat_id") chatId: String,
+        @Query("message_id") messageId: Long,
+    ): TelegramResponse<Boolean>
 }
 
 fun telegramMethodUrl(

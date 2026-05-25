@@ -22,15 +22,15 @@ class ConfigRepositoryTest {
 
     @ParameterizedTest(name = "[{index}] hasHome={1} hasWork={5} chat={9} monitoring={8}")
     @CsvSource(
-        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh | lastAlert     | cooldown
+        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh | lastLoudAt    | lastLoudMsgId
         // Full — every nullable populated.
-        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 200,   30,        true,        '123456789',   25,    1700000000000,  45",
+        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 200,   30,        true,        '123456789',   25,    1700000000000, 4242",
         // Defaults only — every nullable null, primitives at AppConfig defaults.
-        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,                ,  30",
+        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,                ,    ",
         // Partial — locations set, no chat ID, monitoring off.
-        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    100,   15,        false,                 ,    30,                ,  30",
-        // Cooldown bookkeeping populated without locations.
-        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,    1700000500000,  60",
+        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    100,   15,        false,                 ,    30,                ,    ",
+        // Loud-message bookkeeping populated without locations.
+        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,    1700000500000, 9001",
     )
     fun updateThenObserveYieldsTheSameConfig(
         homeLat: Double?,
@@ -44,8 +44,8 @@ class ConfigRepositoryTest {
         isMonitoringEnabled: Boolean,
         telegramChatId: String?,
         alertThresholdMinutes: Int,
-        lastAlertAtEpochMillis: Long?,
-        alertCooldownMinutes: Int,
+        lastLoudAtEpochMillis: Long?,
+        lastLoudMessageId: Long?,
     ) = runBlocking {
         val config =
             AppConfig(
@@ -56,8 +56,8 @@ class ConfigRepositoryTest {
                 isMonitoringEnabled = isMonitoringEnabled,
                 telegramChatId = telegramChatId,
                 alertThresholdMinutes = alertThresholdMinutes,
-                lastAlertAtEpochMillis = lastAlertAtEpochMillis,
-                alertCooldownMinutes = alertCooldownMinutes,
+                lastLoudAtEpochMillis = lastLoudAtEpochMillis,
+                lastLoudMessageId = lastLoudMessageId,
             )
         configRepository.updateConfig(config)
         assertEquals(config, configRepository.configFlow.first())

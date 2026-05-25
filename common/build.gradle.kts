@@ -25,7 +25,6 @@ tasks.withType<Test> {
     environment("SWAYWAY_RUN_NETWORK_TESTS", secretsProperties.getProperty("SWAYWAY_RUN_NETWORK_TESTS", "false"))
     environment("SWAYWAY_GOOGLE_ROUTES_API_KEY", secretsProperties.getProperty("SWAYWAY_GOOGLE_ROUTES_API_KEY", ""))
     environment("SWAYWAY_TELEGRAM_BOT_TOKEN", secretsProperties.getProperty("SWAYWAY_TELEGRAM_BOT_TOKEN", ""))
-    environment("SWAYWAY_TELEGRAM_CHAT_ID", secretsProperties.getProperty("SWAYWAY_TELEGRAM_CHAT_ID", ""))
 }
 
 kover {
