@@ -12,8 +12,22 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Coarse is intentional. Activation-radius gating is a "near home/work?"
+         question, not a navigation problem; cell+wifi accuracy (~1-3km) is
+         enough at the 1000m+ radii we expose, and asking only for Approximate
+         is a smaller permission ask + lower battery + faster fixes than GPS. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Required: the worker fires on a WorkManager-driven cadence (not a UI
+         event) and reads location to gate route checks on whether the device
+         is near the active direction's origin. Without "Allow all the time",
+         FusedLocationProviderClient.getCurrentLocation returns null when
+         SwayWay isn't in the foreground. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Lets WorkManager wake without Doze/app-standby deferrals. Without
+         this opt-out, Android may delay a "check in 15 min" request to the
+         next maintenance window (could be hours later). The user grants it
+         via system Settings; we surface a button + status row in Advanced. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

@@ -15,13 +15,15 @@ import kotlin.coroutines.resume
 
 /**
  * [LocationProvider] backed by FusedLocationProviderClient. Uses
- * `getCurrentLocation` with PRIORITY_HIGH_ACCURACY to get one fresh fix per
- * call (~hundreds of ms typical, capped by the underlying client).
+ * `getCurrentLocation` with PRIORITY_BALANCED_POWER_ACCURACY — cell+wifi
+ * fixes (~1-3km accuracy, no GPS warmup) — which matches the "near home /
+ * work?" question SwayWay actually asks. The activation-radius slider's
+ * 1000m floor is well within balanced-power's confidence interval.
  *
  * Returns null when:
- * - ACCESS_FINE_LOCATION isn't granted (we check inline; lint pattern-
+ * - ACCESS_COARSE_LOCATION isn't granted (we check inline; lint pattern-
  *   matches the call shape and won't accept an extracted helper)
- * - The Play Services task fails (GPS off, no providers, etc.)
+ * - The Play Services task fails (location services off, no providers, etc.)
  */
 class FusedLocationProviderImpl(
     private val context: Context,
@@ -29,14 +31,14 @@ class FusedLocationProviderImpl(
     private val client by lazy { LocationServices.getFusedLocationProviderClient(context) }
 
     override suspend fun current(): Coordinates? {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "current(): ACCESS_FINE_LOCATION not granted")
+            Log.w(TAG, "current(): ACCESS_COARSE_LOCATION not granted")
             return null
         }
         return suspendCancellableCoroutine { cont ->
-            val task = client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            val task = client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
             task.addOnSuccessListener { android ->
                 if (android == null) {
                     Log.w(TAG, "current(): FusedLocationProviderClient returned null")

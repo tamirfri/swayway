@@ -59,10 +59,10 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     if (ContextCompat.checkSelfPermission(
                             this@MainActivity,
-                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 }
 

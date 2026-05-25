@@ -20,10 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +65,7 @@ import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.TimeWindow
+import com.swayway.permissions.BackgroundAccess
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
@@ -235,17 +239,20 @@ private fun AdvancedSection(
         infoBody =
             "Maximum distance from a direction's origin (Home for Home→Work, " +
                 "Work for Work→Home) at which the worker fires. Each tick " +
-                "checks the phone's current location: outside this radius, " +
-                "SwayWay skips the API call and waits for the next tick.",
+                "checks the phone's approximate location: outside this radius, " +
+                "SwayWay skips the API call and waits for the next tick. " +
+                "Approximate location is accurate to about 1-3 km, so radii " +
+                "below ~1 km would false-negative.",
     )
     Slider(
         value = config.activationRadiusMeters,
         onValueChange = { onConfigChanged(config.copy(activationRadiusMeters = it)) },
-        // 100 m floor avoids GPS-jitter false positives; 1500 m ceiling matches
-        // the user's configured cap. 13 intermediate steps × 100 m = 14
-        // discrete positions: 100, 200, 300, ..., 1500.
-        valueRange = 100f..1500f,
-        steps = 13,
+        // 1000 m floor matches the typical confidence interval of
+        // ACCESS_COARSE_LOCATION fixes (cell+wifi). 5000 m ceiling — beyond
+        // that the gate provides no useful API-quota savings. 8 intermediate
+        // steps × 500 m = 9 discrete positions: 1000, 1500, 2000, …, 5000.
+        valueRange = 1000f..5000f,
+        steps = 8,
     )
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -269,11 +276,115 @@ private fun AdvancedSection(
 
     Spacer(modifier = Modifier.height(24.dp))
 
+    BackgroundAccessRows()
+
+    Spacer(modifier = Modifier.height(24.dp))
+
     DirectionTestRow(
         testStatus = testStatus,
         onRunDirectionTest = onRunDirectionTest,
         onDismissTestStatus = onDismissTestStatus,
     )
+}
+
+/**
+ * Two device-level switches the worker depends on to run reliably while
+ * SwayWay isn't in the foreground:
+ *
+ * 1. **Background location** ("Allow all the time"): without it,
+ *    FusedLocationProviderClient returns null in the worker and we can't
+ *    gate route checks on activation radius — the worker still works but
+ *    fires Routes calls regardless of where the user is, wasting quota.
+ *
+ * 2. **Battery optimization opt-out**: without it, Doze and app-standby
+ *    can defer "check in 15 min" requests to the next maintenance window,
+ *    making the cadence unpredictable.
+ *
+ * Each row reads its own state from [BackgroundAccess] on every composition
+ * (cheap PackageManager call) so coming back from system Settings reflects
+ * the new state without a manual refresh.
+ */
+@Composable
+private fun BackgroundAccessRows() {
+    val context = LocalContext.current
+    Text(
+        text = "Background access",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+    )
+    Text(
+        text =
+            "SwayWay needs both grants to fire reliably while the app isn't " +
+                "open. Tap a row to open the system Settings page.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val bgLocationGranted = BackgroundAccess.isBackgroundLocationGranted(context)
+    BackgroundAccessRow(
+        title = "Background location",
+        description =
+            if (bgLocationGranted) {
+                "Allowed all the time."
+            } else {
+                "Open Settings → Permissions → Location → Allow all the time."
+            },
+        granted = bgLocationGranted,
+        onAction = { BackgroundAccess.openAppLocationSettings(context) },
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val batteryOptDisabled = BackgroundAccess.isBatteryOptimizationDisabled(context)
+    BackgroundAccessRow(
+        title = "Battery optimization",
+        description =
+            if (batteryOptDisabled) {
+                "Unrestricted — WorkManager won't be deferred."
+            } else {
+                "Optimized. Tap to allow SwayWay to wake on schedule."
+            },
+        granted = batteryOptDisabled,
+        onAction = { BackgroundAccess.requestIgnoreBatteryOptimizations(context) },
+    )
+}
+
+@Composable
+private fun BackgroundAccessRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    onAction: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (granted) Icons.Rounded.Check else Icons.Rounded.Warning,
+            contentDescription = null,
+            tint =
+                if (granted) {
+                    Color(0xFF1B5E20)
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedButton(onClick = onAction) {
+            Text(if (granted) "Recheck" else "Open")
+        }
+    }
 }
 
 /**

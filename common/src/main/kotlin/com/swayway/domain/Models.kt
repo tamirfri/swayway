@@ -62,11 +62,11 @@ data class AppConfig(
     val homeLocation: Location? = null,
     val workLocation: Location? = null,
     // Maximum distance (meters) from a direction's origin location for the
-    // worker to fire. Each tick checks the device's current location: if it's
-    // farther than this from the active direction's origin, the worker skips
-    // the Routes call and reschedules. Replaces the previous system-level
-    // geofence registration with a per-tick distance check.
-    val activationRadiusMeters: Float = 100f,
+    // worker to fire. Each tick checks the device's approximate location
+    // (cell+wifi, ~1-3km accuracy) — outside this radius, the worker skips
+    // the Routes call. 1500m default matches a comfortable "I'm in the
+    // neighborhood" threshold; ConfigScreen exposes 1000-5000m.
+    val activationRadiusMeters: Float = 1500f,
     val checkIntervalMinutes: Int = 15,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
