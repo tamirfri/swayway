@@ -12,33 +12,44 @@ import kotlin.test.assertNull
 class GoogleMapsLinkTest {
     @ParameterizedTest(name = "[{index}] {0}")
     @CsvSource(
+        // text                                                                                              | lat       | lon       | expectedName (empty cell = null)
         // Bare pair — what Maps copies when you tap the coords strip.
-        "'32.0853, 34.7818',                                                                                        32.0853,  34.7818",
+        "'32.0853, 34.7818',                                                                                  32.0853,    34.7818, ",
         // Bare pair without space.
-        "'32.0853,34.7818',                                                                                         32.0853,  34.7818",
+        "'32.0853,34.7818',                                                                                   32.0853,    34.7818, ",
         // Bare pair embedded in surrounding text.
-        "'Here it is: 32.0853, 34.7818 — see you there',                                                            32.0853,  34.7818",
-        // @lat,lon URL pattern (long Maps URL).
-        "'https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z/data=!3m1!4b1',                           32.0853,  34.7818",
+        "'Here it is: 32.0853, 34.7818 — see you there',                                                      32.0853,    34.7818, ",
+        // @lat,lon URL with /place/<name>/ — should yield BOTH coords and name.
+        "'https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z/data=!3m1!4b1',                     32.0853,    34.7818, 'Tel Aviv'",
         // ?q=lat,lon URL pattern.
-        "'https://maps.google.com/?q=32.0853,34.7818',                                                              32.0853,  34.7818",
+        "'https://maps.google.com/?q=32.0853,34.7818',                                                        32.0853,    34.7818, ",
         // ?ll=lat,lon URL pattern (legacy).
-        "'https://maps.google.com/?ll=32.0853,34.7818&z=15',                                                        32.0853,  34.7818",
+        "'https://maps.google.com/?ll=32.0853,34.7818&z=15',                                                  32.0853,    34.7818, ",
         // geo: URI with embedded label.
-        "'geo:32.0853,34.7818?q=32.0853,34.7818(Tel Aviv)',                                                         32.0853,  34.7818",
-        // Southern + eastern hemisphere — verify negative latitude parses.
-        "'https://www.google.com/maps/place/Sydney/@-33.8688,151.2093,12z',                                        -33.8688, 151.2093",
+        "'geo:32.0853,34.7818?q=32.0853,34.7818(Tel Aviv)',                                                   32.0853,    34.7818, ",
+        // Southern + eastern hemisphere; URL has /place/<name>/ — name extraction must also fire.
+        "'https://www.google.com/maps/place/Sydney/@-33.8688,151.2093,12z',                                  -33.8688,   151.2093, 'Sydney'",
         // Both negatives.
-        "'-46.4131, 168.3475',                                                                                     -46.4131, 168.3475",
+        "'-46.4131, 168.3475',                                                                               -46.4131,   168.3475, ",
         // ?query= variant some apps emit.
-        "'https://maps.google.com/?query=-46.4131,168.3475',                                                       -46.4131, 168.3475",
+        "'https://maps.google.com/?query=-46.4131,168.3475',                                                 -46.4131,   168.3475, ",
+        // Maps "place" page body: !2d<lon>!3d<lat> raw form (longitude first, latitude second).
+        "'...some HTML...!2d34.7930624!3d32.1224704!...',                                                    32.1224704,  34.7930624, ",
+        // Maps "place" page body: %212d / %213d URL-encoded form (the shape actually emitted in HTML).
+        "'...some HTML...%212d34.7930624%213d32.1224704%212m...',                                            32.1224704,  34.7930624, ",
     )
     fun parsesKnownGoogleMapsShareShapes(
         text: String,
         expectedLat: Double,
         expectedLon: Double,
+        expectedName: String?,
     ) {
-        assertEquals(LatLng(latitude = expectedLat, longitude = expectedLon), parseLatLng(text))
+        val expected =
+            SharedLocation(
+                latLng = LatLng(latitude = expectedLat, longitude = expectedLon),
+                name = expectedName,
+            )
+        assertEquals(expected, parseSharedLocation(text))
     }
 
     @ParameterizedTest(name = "[{index}] rejects: {0}")
@@ -67,37 +78,6 @@ class GoogleMapsLinkTest {
         // So this case actually parses to (1, 2). Pin that to document
         // current behavior; if it ever needs to be stricter, this test fails.
         assertEquals(LatLng(1.0, 2.0), parseLatLng("1, 2, 3, 4, 5"))
-    }
-
-    @Test
-    fun parseSharedLocationExtractsNameFromMapsPlaceUrl() {
-        val resolved =
-            parseSharedLocation(
-                "https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z/data=!3m1!4b1",
-            )
-        assertEquals(SharedLocation(LatLng(32.0853, 34.7818), name = "Tel Aviv"), resolved)
-    }
-
-    @Test
-    fun parseSharedLocationLeavesNameNullForBareCoordShares() {
-        assertEquals(
-            SharedLocation(LatLng(32.0853, 34.7818), name = null),
-            parseSharedLocation("32.0853, 34.7818"),
-        )
-    }
-
-    @Test
-    fun parseLatLngScrapesMapsPlacePageBodyFor2d3dPattern() {
-        // The shape Google's place-page HTML emits inline (URL-encoded form,
-        // since the blob is wrapped in another query parameter).
-        val body = "...some HTML...%212d34.7930624%213d32.1224704%212m..."
-        assertEquals(LatLng(32.1224704, 34.7930624), parseLatLng(body))
-    }
-
-    @Test
-    fun parseLatLngScrapesPlaceBodyFor2d3dPatternUnencoded() {
-        val body = "...!2d34.7930624!3d32.1224704!..."
-        assertEquals(LatLng(32.1224704, 34.7930624), parseLatLng(body))
     }
 
     @Test
