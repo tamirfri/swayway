@@ -19,12 +19,16 @@ import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AdaptiveSampler
 import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
+import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
+import com.swayway.domain.activeDirection
 import com.swayway.domain.alertDecision
+import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -62,10 +66,21 @@ class CommuteWorker(
         val home = config.homeLocation ?: return Result.failure()
         val work = config.workLocation ?: return Result.failure()
 
+        // Watch-window gate: if the current local time isn't inside any
+        // configured window, skip the Routes call and reschedule to the
+        // next window's start. The user pays no API quota outside windows.
+        val now = ZonedDateTime.now()
+        val direction = config.activeDirection(now)
+        if (direction == null) {
+            scheduleAtNextWindowStart(config, now)
+            return Result.success()
+        }
+
         val duration: kotlin.time.Duration? =
             try {
                 runRouteCheck(
                     config = config,
+                    direction = direction,
                     home = home,
                     work = work,
                     googleKey = googleKey,
@@ -80,30 +95,36 @@ class CommuteWorker(
                 null
             }
 
-        // Always reschedule via AdaptiveSampler — even on failure — so a
-        // transient outage doesn't kill the self-rescheduling chain. Result.retry()
-        // would have used WorkManager's default backoff and bypassed the
-        // configured min/max bounds.
+        // Reschedule via AdaptiveSampler so a transient outage doesn't kill
+        // the chain. The sampler returns maxDelay when duration is null.
         scheduleNextCheck(duration = duration, threshold = config.alertThresholdMinutes.minutes)
         return Result.success()
     }
 
     private suspend fun runRouteCheck(
         config: AppConfig,
+        direction: Direction,
         home: com.swayway.domain.Location,
         work: com.swayway.domain.Location,
         googleKey: String,
         telegramToken: String,
     ): Duration? {
+        // Origin/destination flip based on the active direction. The brief
+        // mentions both directions; we previously only ever queried H→W.
+        val (origin, destination) =
+            when (direction) {
+                Direction.HomeToWork -> home to work
+                Direction.WorkToHome -> work to home
+            }
         val request =
             RoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(home.latitude, home.longitude))),
-                destination = Waypoint(LocationContainer(LatLng(work.latitude, work.longitude))),
+                origin = Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
+                destination = Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
             )
         val response = googleApi.computeRoutes(googleKey, request = request)
         val route = response.routes.firstOrNull()
         val durationString = route?.duration // e.g. "1200s"
-        Log.d(TAG, "Route duration: $durationString")
+        Log.d(TAG, "Route ${direction.name} duration: $durationString")
         val parsedDuration = durationString?.toGoogleDurationOrNull()
 
         if (durationString != null) {
@@ -120,8 +141,8 @@ class CommuteWorker(
                         durationSeconds = durationSeconds,
                         staticDurationSeconds = staticDurationSeconds,
                         distanceMeters = route.distanceMeters,
-                        originName = home.name,
-                        destinationName = work.name,
+                        originName = origin.name,
+                        destinationName = destination.name,
                     ),
                 )
             }
@@ -209,8 +230,42 @@ class CommuteWorker(
         )
     }
 
+    /**
+     * Out-of-window: schedule the next wakeup at the next window's start
+     * minute, capped at 24h. Cap protects against pathological configs (no
+     * weekdays for the next month — shouldn't happen, but the cap means the
+     * worker will at least re-check daily and pick up config changes).
+     */
+    private fun scheduleAtNextWindowStart(
+        config: AppConfig,
+        now: ZonedDateTime,
+    ) {
+        val minutesUntil = config.minutesUntilNextWindow(now)
+        if (minutesUntil == null) {
+            Log.d(TAG, "No watch windows configured; not scheduling.")
+            return
+        }
+        val cappedMinutes = minutesUntil.coerceAtMost(MAX_OUT_OF_WINDOW_DELAY_MINUTES)
+        Log.d(TAG, "Out of window; sleeping $cappedMinutes min until next window (raw=$minutesUntil).")
+
+        val nextRequest =
+            OneTimeWorkRequestBuilder<CommuteWorker>()
+                .setInitialDelay(cappedMinutes, TimeUnit.MINUTES)
+                .build()
+
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            nextRequest,
+        )
+    }
+
     companion object {
         private const val TAG = "CommuteWorker"
         const val UNIQUE_WORK_NAME = "commute_check"
+
+        // Cap reschedule delay at 24h so config changes get picked up at
+        // least daily even if windows are far away or misconfigured.
+        private const val MAX_OUT_OF_WINDOW_DELAY_MINUTES = 24L * 60L
     }
 }

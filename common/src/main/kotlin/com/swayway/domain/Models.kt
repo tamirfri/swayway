@@ -1,6 +1,7 @@
 package com.swayway.domain
 
 import kotlinx.serialization.Serializable
+import java.time.DayOfWeek
 
 @Serializable
 data class Location(
@@ -8,6 +9,53 @@ data class Location(
     val longitude: Double,
     val name: String = "",
 )
+
+/**
+ * Local-time interval [start, end). Both ends use minute-of-day precision
+ * (24h, 0..1439). Used as a watch window for a commute direction. Stored as
+ * minute-of-day rather than LocalTime to keep the type @Serializable without
+ * a custom serializer — kotlinx.serialization supports primitives natively.
+ */
+@Serializable
+data class TimeWindow(
+    val startMinuteOfDay: Int,
+    val endMinuteOfDay: Int,
+) {
+    init {
+        require(startMinuteOfDay in 0..1439) {
+            "startMinuteOfDay must be in 0..1439, was $startMinuteOfDay"
+        }
+        require(endMinuteOfDay in 0..1439) {
+            "endMinuteOfDay must be in 0..1439, was $endMinuteOfDay"
+        }
+        require(startMinuteOfDay < endMinuteOfDay) {
+            "endMinuteOfDay must be strictly after startMinuteOfDay (windows don't wrap midnight in v1)"
+        }
+    }
+
+    val startHour: Int get() = startMinuteOfDay / 60
+    val startMinute: Int get() = startMinuteOfDay % 60
+    val endHour: Int get() = endMinuteOfDay / 60
+    val endMinute: Int get() = endMinuteOfDay % 60
+
+    companion object {
+        /** Convenience for hour-aligned windows used in defaults. */
+        fun ofHours(
+            startHour: Int,
+            endHour: Int,
+        ): TimeWindow =
+            TimeWindow(
+                startMinuteOfDay = startHour * 60,
+                endMinuteOfDay = endHour * 60,
+            )
+    }
+}
+
+/**
+ * Direction of a commute. The brief's terminology — used for routing
+ * (origin/destination) and for which window applies right now.
+ */
+enum class Direction { HomeToWork, WorkToHome }
 
 @Serializable
 data class AppConfig(
@@ -18,13 +66,15 @@ data class AppConfig(
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     val alertThresholdMinutes: Int = 30,
-    // Epoch millis of the most recent alert send. Used to suppress duplicate
-    // alerts within `alertCooldownMinutes` of each other. Brief 7.2 step 11
-    // ("suppress repeats until the next watch window") will subsume this once
-    // per-direction watch windows land; until then, this is the minimum
-    // viable suppression that prevents the worker from re-firing every cycle.
+    // Epoch millis of the most recent alert send; cooldown suppresses repeats.
     val lastAlertAtEpochMillis: Long? = null,
     val alertCooldownMinutes: Int = 30,
+    // Watch-window config (brief §7.1). Single set of weekdays applies to
+    // both directions; each direction gets its own time range. Defaults
+    // mirror the brief: Sun-Thu, 08-11 home→work, 16-20 work→home.
+    val watchWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
+    val homeToWorkWindow: TimeWindow? = TimeWindow.ofHours(startHour = 8, endHour = 11),
+    val workToHomeWindow: TimeWindow? = TimeWindow.ofHours(startHour = 16, endHour = 20),
 )
 
 data class Secrets(
@@ -38,5 +88,14 @@ data class Secrets(
  * the deferred sealed-ConfigChange work without a rename.
  */
 enum class LocationTarget { Home, Work }
+
+private val DEFAULT_WATCH_WEEKDAYS: Set<DayOfWeek> =
+    setOf(
+        DayOfWeek.SUNDAY,
+        DayOfWeek.MONDAY,
+        DayOfWeek.TUESDAY,
+        DayOfWeek.WEDNESDAY,
+        DayOfWeek.THURSDAY,
+    )
 
 fun String.trimToNull(): String? = trim().takeIf { it.isNotEmpty() }
