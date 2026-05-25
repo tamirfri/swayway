@@ -474,9 +474,9 @@ private fun WatchWindowsSection(
 }
 
 /**
- * Mon-Sun chips. Renders in ISO order (Mon=1 .. Sun=7) — the conventional
- * Android calendar order — even though the app's default set is Sun-Thu,
- * because that's a domain default, not a presentation choice.
+ * Sun-Sat chips. Sun-first matches the app's Sun-Thu default workweek and the
+ * region's calendar convention. The underlying [DayOfWeek] is ISO (Mon=1),
+ * so [WeekdayDisplayOrder] explicitly lists the presentation order.
  */
 @Composable
 private fun WeekdayChipRow(
@@ -487,7 +487,7 @@ private fun WeekdayChipRow(
     // the chip labels rather than baking in stale defaults.
     val locale = LocalLocale.current.platformLocale
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        DayOfWeek.values().forEach { day ->
+        WeekdayDisplayOrder.forEach { day ->
             val isSelected = day in selected
             FilterChip(
                 selected = isSelected,
@@ -499,6 +499,19 @@ private fun WeekdayChipRow(
         }
     }
 }
+
+// Sun-first ordering matches the app's Sun-Thu workweek default and the
+// region's calendar convention; ISO DayOfWeek.values() starts on Monday.
+private val WeekdayDisplayOrder: List<DayOfWeek> =
+    listOf(
+        DayOfWeek.SUNDAY,
+        DayOfWeek.MONDAY,
+        DayOfWeek.TUESDAY,
+        DayOfWeek.WEDNESDAY,
+        DayOfWeek.THURSDAY,
+        DayOfWeek.FRIDAY,
+        DayOfWeek.SATURDAY,
+    )
 
 private fun DayOfWeek.shortLabel(locale: Locale): String = getDisplayName(TextStyle.SHORT, locale)
 
