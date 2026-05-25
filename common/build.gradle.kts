@@ -7,12 +7,12 @@ plugins {
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 }
 
 kotlin {
-    jvmToolchain(11)
+    jvmToolchain(17)
 }
 
 val secretsProperties =
@@ -54,9 +54,11 @@ dependencies {
     // kotlin-test-junit (4) glue by default — switching to the explicit pair
     // ensures useJUnitPlatform() actually sees Jupiter and avoids silently
     // dragging junit:junit:4.13 onto the classpath.
+    testImplementation(platform(libs.junit.bom))
     testImplementation(kotlin("test"))
     testRuntimeOnly(kotlin("test-junit5"))
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)
     testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

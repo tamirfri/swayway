@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for AI coding agents (Claude Code, OpenAI Codex, Cursor, etc.) and human contributors working in this repository.
 
 ## What this project is
 
@@ -267,9 +267,9 @@ Production-state verification belongs on the **managed-device emulator** with a 
 
 ## Project rules
 
-These are project rules — they apply to every contributor and live here in CLAUDE.md, not in agent-private memory. Memory is reserved for genuine agent calibration ("how I as an agent talk to this user"), not durable rules about how the project is built.
+These are project rules — they apply to every contributor and live here in AGENTS.md, not in agent-private memory. Memory is reserved for genuine agent calibration ("how I as an agent talk to this user"), not durable rules about how the project is built.
 
-### When initializing or auditing CLAUDE.md, preserve curated grounding references
+### When initializing or auditing AGENTS.md, preserve curated grounding references
 
 Don't drop the "Context7 library IDs" or "Source links" sections as "URLs rot" or "future Claude can find these." They directly serve the **Grounded** value. The IDs save a `resolve-library-id` round trip every session — they're project-specific cache, not generic workflow. The source links are the curated "where to RTFM first" list for this app's surface area (Telegram Bot API, Google Routes, Geofencing) with explicit warnings like "do not use `/tdlib/telegram-bot-api`." Stale-URL risk is handled by the protocol: re-resolve and update in the same change.
 
@@ -289,10 +289,10 @@ Pre-commit's YAML parser sees `:` at the start of a flow-sequence element as sta
 ## Conventions
 
 - Package namespace is `com.swayway` everywhere. `app/` is `applicationId = "com.swayway"`, `namespace = "com.swayway"`.
-- `compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`, Java 11, Kotlin 2.2.10.
+- `compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`, Java 17, Kotlin 2.2.10. JVM 17 is the floor (raised from 11) because JUnit 6.x requires it; AGP 9.x and Compose are already happy on 17.
 - Versions are centralized in [gradle/libs.versions.toml](gradle/libs.versions.toml); add new deps there, not inline.
 - Domain data classes are `@Serializable` (kotlinx.serialization). DataStore stores them as JSON strings; Room stores via an entity adapter (`RouteSampleEntity.fromDomain`/`toDomain`).
-- Both modules use **JUnit 5** with `kotlin.test` assertions and `@ParameterizedTest` for table-driven cases. `:common` runs on the JUnit Platform via Gradle's built-in support; `:app` instrumented tests run via `de.mannodermaus.android-junit5` with `testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"`. Use the narrowest parameter source that fits, in this order: `@EnumSource` for enum cases, `@ValueSource` for **any single-valued case** (one scalar parameter — including a single string that the test parses internally), then `@CsvSource` for multiple scalar columns. Don't use `@MethodSource`; build richer objects inside the test from scalar inputs instead. Don't add new JUnit 4 infrastructure.
+- Both modules use **JUnit 6.1.0** (Jupiter) with `kotlin.test` assertions and `@ParameterizedTest` for table-driven cases. The version is BOM-managed: `testImplementation(platform(libs.junit.bom))` in each module, then individual artifacts without versions. `:common` runs on the JUnit Platform via Gradle's built-in support; `:app` instrumented tests run via `de.mannodermaus.android-junit5` with `testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"`. Use the narrowest parameter source that fits, in this order: `@EnumSource` for enum cases, `@ValueSource` for **any single-valued case** (one scalar parameter — including a single string that the test parses internally), then `@CsvSource` for multiple scalar columns. Don't use `@MethodSource`; build richer objects inside the test from scalar inputs instead. Don't add new JUnit 4 infrastructure.
 - Prefer `common/` JVM tests over instrumented tests when the logic can move into `common/` — that's the whole reason the module split exists.
 - Use Kotlin idioms: concrete classes, data classes, sealed interfaces, enums. Add interfaces only at real substitution boundaries. Keep visibility narrow with `private`/`internal`.
 - **Don't use `@Suppress` or `@SuppressLint`.** Lint and ktlint warnings exist to flag real risks; suppressing one papers over the symptom and trains future readers to ignore the warning class. If the rule is wrong for the file, fix the source instead — drop the unused parameter, restructure the `when`, surface the lint precondition as a runtime check (e.g. `GeofenceManager` returns a sealed `AddResult` so lint sees the permission gate without a suppression). If the rule is wrong for the project, change the project rule (in `detekt.yaml` / `.editorconfig`), not the call site.
@@ -353,6 +353,10 @@ Tooling:
 - Kotlin formatter / ktfmt: `/facebook/ktfmt`
 - Pre-commit hooks: `/pre-commit/pre-commit-hooks`
 
+Testing:
+- JUnit (current docs, presently 5.13.x — Context7's `current` channel doesn't track 6.x yet): `/websites/junit_current`
+- JUnit 6 release notes + upgrade guide (use this for 6.x specifics — release notes live on the GitHub wiki): `/junit-team/junit-framework`
+
 Not tracked yet; use Source Links below first, then resolve and add the ID here:
 - Google Routes API.
 - Telegram Bot API hosted contract. **Do not** use `/tdlib/telegram-bot-api` unless researching the self-hosted Bot API server implementation.
@@ -392,3 +396,8 @@ Libraries and tooling:
 - pre-commit hooks: https://github.com/pre-commit/pre-commit-hooks
 - Kotlin formatter pre-commit hooks: https://github.com/macisamuele/language-formatters-pre-commit-hooks
 - Detekt: https://detekt.dev/
+
+Testing:
+- JUnit 6.1.0 release notes: https://docs.junit.org/6.1.0/release-notes.html#v6.1.0
+- JUnit 6.0 upgrade guide: https://github.com/junit-team/junit-framework/wiki/Upgrading-to-JUnit-6.0
+- de.mannodermaus.android-junit5 plugin: https://github.com/mannodermaus/android-junit5

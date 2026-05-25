@@ -30,8 +30,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
@@ -95,6 +95,7 @@ dependencies {
     "ksp"(libs.androidx.room.compiler)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(platform(libs.junit.bom))
     androidTestImplementation(kotlin("test"))
     androidTestImplementation(libs.androidx.test.monitor)
     androidTestImplementation(libs.junit.jupiter.api)
@@ -105,6 +106,7 @@ dependencies {
     androidTestRuntimeOnly(libs.androidx.test.core)
     androidTestRuntimeOnly(libs.androidx.test.runner)
     androidTestRuntimeOnly(libs.junit.jupiter.engine)
+    androidTestRuntimeOnly(libs.junit.platform.launcher)
     androidTestRuntimeOnly(libs.mannodermaus.junit5.android.test.core)
     androidTestRuntimeOnly(libs.mannodermaus.junit5.android.test.runner)
 
