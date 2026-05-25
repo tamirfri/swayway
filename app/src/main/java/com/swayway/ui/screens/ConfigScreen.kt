@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
@@ -160,35 +158,20 @@ private fun AdvancedSection(
     config: AppConfig,
     onConfigChanged: (AppConfig) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Row(
+    Text(
+        text = "Advanced",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "Advanced",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = { expanded = !expanded }) {
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Collapse Advanced" else "Expand Advanced",
-            )
-        }
-    }
+    )
     Text(
         text = "Optional tuning. Defaults work for most setups.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-
-    if (!expanded) return
 
     Spacer(modifier = Modifier.height(16.dp))
 
@@ -204,10 +187,11 @@ private fun AdvancedSection(
     Slider(
         value = config.geofenceRadiusMeters,
         onValueChange = { onConfigChanged(config.copy(geofenceRadiusMeters = it)) },
-        // 50 m floor avoids GPS-jitter false positives; 1500 m ceiling matches
-        // the user's configured cap.
-        valueRange = 50f..1500f,
-        steps = 28,
+        // 100 m floor avoids GPS-jitter false positives; 1500 m ceiling matches
+        // the user's configured cap. 13 intermediate steps × 100 m = 14
+        // discrete positions: 100, 200, 300, ..., 1500.
+        valueRange = 100f..1500f,
+        steps = 13,
     )
 
     Spacer(modifier = Modifier.height(16.dp))
