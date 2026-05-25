@@ -387,9 +387,9 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Honest hint card explaining why this is a multi-step flow. Maps has
-        // no "pick a place and return" mode, so we tell the user what to do
-        // instead of pretending the button does something it doesn't.
+        // Honest hint card. Three independent paths — any one sets the
+        // location. Bullet markers (not numbers) signal "pick whichever
+        // works for you", not "do all three in order".
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors =
@@ -399,17 +399,17 @@ fun LocationSection(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = "Three ways to set this location:",
+                    text = "Pick any one of these:",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text =
-                        "1. Open Google Maps below, long-press to drop a pin, " +
+                        "• Open Google Maps below, long-press to drop a pin, " +
                             "tap Share, pick SwayWay.\n" +
-                            "2. Paste a Maps share link or coordinate pair below.\n" +
-                            "3. Type Name + Latitude + Longitude manually.",
+                            "• Paste a Maps share link or coordinate pair below.\n" +
+                            "• Type Name + Latitude + Longitude manually.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
