@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.History
@@ -36,7 +37,6 @@ import com.swayway.domain.RouteSample
 import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun HistoryScreen(
@@ -44,7 +44,11 @@ fun HistoryScreen(
     onExportRequested: () -> Unit,
 ) {
     val days = history.summaries()
-    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    // Read locale through LocalLocale so a system-locale change recomposes the
+    // formatter rather than baking in stale defaults (Compose's
+    // NonObservableLocale rule).
+    val locale = LocalLocale.current.platformLocale
+    val timeFormat = SimpleDateFormat("HH:mm", locale)
 
     Scaffold(
         floatingActionButton = {

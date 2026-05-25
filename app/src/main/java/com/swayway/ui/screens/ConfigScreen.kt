@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -482,6 +483,9 @@ private fun WeekdayChipRow(
     selected: Set<DayOfWeek>,
     onChanged: (Set<DayOfWeek>) -> Unit,
 ) {
+    // Read locale through LocalLocale so a system-locale change recomposes
+    // the chip labels rather than baking in stale defaults.
+    val locale = LocalLocale.current.platformLocale
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DayOfWeek.values().forEach { day ->
             val isSelected = day in selected
@@ -490,13 +494,13 @@ private fun WeekdayChipRow(
                 onClick = {
                     onChanged(if (isSelected) selected - day else selected + day)
                 },
-                label = { Text(day.shortLabel()) },
+                label = { Text(day.shortLabel(locale)) },
             )
         }
     }
 }
 
-private fun DayOfWeek.shortLabel(): String = getDisplayName(TextStyle.SHORT, Locale.getDefault())
+private fun DayOfWeek.shortLabel(locale: Locale): String = getDisplayName(TextStyle.SHORT, locale)
 
 /**
  * One direction's row: a Switch toggles whether the direction is watched at
