@@ -15,10 +15,15 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ExternalApiIntegrationTest {
+    /**
+     * Google Routes burns billable quota on every call. Gate behind the
+     * explicit opt-in flag *plus* presence of an API key so a fresh
+     * checkout never touches a paid endpoint by accident.
+     */
     @Test
     fun googleRoutesReturnsTrafficAwareDuration() =
         runBlocking {
-            val apiKey = requiredNetworkEnv("SWAYWAY_GOOGLE_ROUTES_API_KEY")
+            val apiKey = requiredPaidEndpointEnv("SWAYWAY_GOOGLE_ROUTES_API_KEY")
             val response =
                 runExternalCall("Google Routes") {
                     ApiClientFactory.createGoogleRoutesApi().computeRoutes(
@@ -37,10 +42,14 @@ class ExternalApiIntegrationTest {
             assertTrue((route?.distanceMeters ?: 0) > 0)
         }
 
+    /**
+     * Telegram getMe is free and unrate-limited. Skip only if no bot token
+     * is configured (no SWAYWAY_RUN_NETWORK_TESTS flag needed).
+     */
     @Test
     fun telegramGetMeValidatesBotToken() =
         runBlocking {
-            val botToken = requiredNetworkEnv("SWAYWAY_TELEGRAM_BOT_TOKEN")
+            val botToken = freeEndpointEnv("SWAYWAY_TELEGRAM_BOT_TOKEN") ?: return@runBlocking
             val response =
                 runExternalCall("Telegram getMe") {
                     ApiClientFactory.createTelegramApi().getMe(telegramMethodUrl(botToken, "getMe"))
@@ -51,14 +60,19 @@ class ExternalApiIntegrationTest {
             assertNotNull(response.result?.id)
         }
 
-    private fun requiredNetworkEnv(name: String): String {
+    /** Required for endpoints that cost money or burn quota. */
+    private fun requiredPaidEndpointEnv(name: String): String {
         check(System.getenv("SWAYWAY_RUN_NETWORK_TESTS") == "true") {
-            "Network tests require SWAYWAY_RUN_NETWORK_TESTS=true"
+            "Paid-endpoint tests require SWAYWAY_RUN_NETWORK_TESTS=true (this test " +
+                "would call $name's quota-bearing endpoint)"
         }
         val value = System.getenv(name).orEmpty()
         check(value.isNotBlank()) { "$name is missing" }
         return value
     }
+
+    /** Returns the env value if set, or null to skip the test (no flag needed). */
+    private fun freeEndpointEnv(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 
     private suspend fun <T> runExternalCall(
         name: String,

@@ -1,14 +1,28 @@
 package com.swayway.domain
 
 /**
- * Resolves a short URL (e.g. https://maps.app.goo.gl/abc) to its redirect
- * target. Modeled as a `fun interface` so :common can describe the seam
- * without importing Android or OkHttp; the production implementation lives
- * in :app and is injected at call time.
+ * Resolves a short URL (e.g. https://maps.app.goo.gl/abc) to its final
+ * redirect target *plus* the response body, so the parser layer can try
+ * URL-based extraction first and fall back to body scraping when the
+ * shared link points at a Maps "place" page that carries the coordinate
+ * pair only inside the HTML (an !2d<lon>!3d<lat> blob).
  *
- * Returns null on transport failure; callers should treat that as
- * "couldn't resolve" rather than retry — the user can try sharing again.
+ * Modeled as a `fun interface` so :common can describe the seam without
+ * picking a transport library; the production OkHttp impl lives in
+ * [OkHttpShortLinkExpander]. Returns null on transport failure; callers
+ * treat that as "couldn't resolve" rather than retry.
  */
 fun interface ShortLinkExpander {
-    suspend fun expand(url: String): String?
+    suspend fun expand(url: String): ExpandedDocument?
 }
+
+/**
+ * Result of expanding a short link. [finalUrl] reflects all redirect
+ * follows; [body] is the response body (typically HTML for Maps place
+ * pages). Either may carry the coordinates; resolveSharedLocation tries
+ * the URL first since it's smaller and more stable to parse.
+ */
+data class ExpandedDocument(
+    val finalUrl: String,
+    val body: String,
+)

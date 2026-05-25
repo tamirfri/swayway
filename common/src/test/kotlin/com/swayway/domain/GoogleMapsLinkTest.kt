@@ -70,30 +70,85 @@ class GoogleMapsLinkTest {
     }
 
     @Test
+    fun parseSharedLocationExtractsNameFromMapsPlaceUrl() {
+        val resolved =
+            parseSharedLocation(
+                "https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z/data=!3m1!4b1",
+            )
+        assertEquals(SharedLocation(LatLng(32.0853, 34.7818), name = "Tel Aviv"), resolved)
+    }
+
+    @Test
+    fun parseSharedLocationLeavesNameNullForBareCoordShares() {
+        assertEquals(
+            SharedLocation(LatLng(32.0853, 34.7818), name = null),
+            parseSharedLocation("32.0853, 34.7818"),
+        )
+    }
+
+    @Test
+    fun parseLatLngScrapesMapsPlacePageBodyFor2d3dPattern() {
+        // The shape Google's place-page HTML emits inline (URL-encoded form,
+        // since the blob is wrapped in another query parameter).
+        val body = "...some HTML...%212d34.7930624%213d32.1224704%212m..."
+        assertEquals(LatLng(32.1224704, 34.7930624), parseLatLng(body))
+    }
+
+    @Test
+    fun parseLatLngScrapesPlaceBodyFor2d3dPatternUnencoded() {
+        val body = "...!2d34.7930624!3d32.1224704!..."
+        assertEquals(LatLng(32.1224704, 34.7930624), parseLatLng(body))
+    }
+
+    @Test
     fun resolveSharedLocationParsesDirectlyWithoutExpander() =
         runBlocking {
             val expander = ShortLinkExpander { error("must not be called") }
             assertEquals(
-                LatLng(32.0853, 34.7818),
+                SharedLocation(LatLng(32.0853, 34.7818), name = null),
                 resolveSharedLocation("32.0853, 34.7818", expander),
             )
         }
 
     @Test
-    fun resolveSharedLocationFollowsShortLinkWhenInputIsUnparseable() =
+    fun resolveSharedLocationFollowsShortLinkAndExtractsCoordsFromUrl() =
         runBlocking {
             val shortLink = "https://maps.app.goo.gl/abc123"
-            val expanded = "https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z"
             val expander =
                 ShortLinkExpander { url ->
                     assertEquals(shortLink, url)
-                    expanded
+                    ExpandedDocument(
+                        finalUrl = "https://www.google.com/maps/place/Tel+Aviv/@32.0853,34.7818,15z",
+                        body = "<html>doesn't matter, the URL has the coords</html>",
+                    )
                 }
 
             assertEquals(
-                LatLng(32.0853, 34.7818),
+                SharedLocation(LatLng(32.0853, 34.7818), name = "Tel Aviv"),
                 resolveSharedLocation("Check this out: $shortLink", expander),
             )
+        }
+
+    @Test
+    fun resolveSharedLocationFallsBackToBodyScrapeForPlacePages() =
+        runBlocking {
+            // The realistic Maps "place" share case: the redirected URL has a
+            // place name and a FID but no coordinate pair anywhere; only the
+            // HTML body carries !2d!3d (URL-encoded as %212d%213d).
+            val shortLink = "https://maps.app.goo.gl/oWafBaYb9K5vwaFY7?g_st=ac"
+            val expander =
+                ShortLinkExpander {
+                    ExpandedDocument(
+                        finalUrl =
+                            "https://www.google.com/maps/place/Ha-Tirosh+St+4,+Rishon+LeZion/" +
+                                "data=!4m2!3m1!1s0x1502b4747219cb4f:0xc77797f4f9d47c81",
+                        body = "...preload?...%212d34.7930624%213d32.1224704%212m...",
+                    )
+                }
+
+            val resolved = resolveSharedLocation(shortLink, expander)
+            assertEquals(LatLng(32.1224704, 34.7930624), resolved?.latLng)
+            assertEquals("Ha-Tirosh St 4, Rishon LeZion", resolved?.name)
         }
 
     @Test

@@ -32,10 +32,16 @@ import java.io.File
 /**
  * Holds the not-yet-applied output of a Google Maps share. UI shows a
  * confirmation card while non-null; dismissed or applied -> back to null.
+ *
+ * `name` may be present when the shared link points at a Maps "place"
+ * page (e.g. "Ha-Tirosh St 4, Rishon LeZion") — we extract it from the
+ * URL path so the user doesn't have to re-type it. Null for bare
+ * coordinate shares and dropped pins.
  */
 sealed interface PendingLocation {
     data class Resolved(
         val latLng: LatLng,
+        val name: String?,
         val sourceText: String,
     ) : PendingLocation
 
@@ -87,7 +93,11 @@ class AppViewModel(
                 }
             _pendingLocation.value =
                 if (resolved != null) {
-                    PendingLocation.Resolved(latLng = resolved, sourceText = text)
+                    PendingLocation.Resolved(
+                        latLng = resolved.latLng,
+                        name = resolved.name,
+                        sourceText = text,
+                    )
                 } else {
                     PendingLocation.Unparseable(sourceText = text)
                 }
@@ -102,16 +112,21 @@ class AppViewModel(
     fun applyPendingLocationTo(target: LocationTarget) {
         val pending = _pendingLocation.value as? PendingLocation.Resolved ?: return
         val current = config.value
-        val seedName =
-            when (target) {
-                LocationTarget.Home -> current.homeLocation?.name?.takeIf { it.isNotBlank() } ?: "Home"
-                LocationTarget.Work -> current.workLocation?.name?.takeIf { it.isNotBlank() } ?: "Work"
-            }
+        // Priority: name extracted from the share itself > existing slot name
+        // > target label fallback. The shared name is the most user-meaningful
+        // (it's literally what they tapped Share on); we only fall back when
+        // the share didn't carry one (bare coords, dropped pin).
+        val name =
+            pending.name?.takeIf { it.isNotBlank() }
+                ?: when (target) {
+                    LocationTarget.Home -> current.homeLocation?.name?.takeIf { it.isNotBlank() } ?: "Home"
+                    LocationTarget.Work -> current.workLocation?.name?.takeIf { it.isNotBlank() } ?: "Work"
+                }
         val newLocation =
             Location(
                 latitude = pending.latLng.latitude,
                 longitude = pending.latLng.longitude,
-                name = seedName,
+                name = name,
             )
         val updated =
             when (target) {

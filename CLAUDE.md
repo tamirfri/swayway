@@ -72,7 +72,7 @@ Real Google/Telegram tests live in [common/src/test/.../ExternalApiIntegrationTe
 
 - `secrets.properties` at the repo root is **gitignored** and holds `SWAYWAY_RUN_NETWORK_TESTS`, `SWAYWAY_GOOGLE_ROUTES_API_KEY`, `SWAYWAY_TELEGRAM_BOT_TOKEN`, `SWAYWAY_TELEGRAM_CHAT_ID`.
 - [common/build.gradle.kts](common/build.gradle.kts) reads that file and injects each value as an env var into every `Test` task.
-- `requiredNetworkEnv()` in the test bails out unless `SWAYWAY_RUN_NETWORK_TESTS=true`, so a fresh checkout passes by default. Network tests opt in.
+- **Per-test gating, not blanket gating.** Only tests that hit a paid / quota'd endpoint require `SWAYWAY_RUN_NETWORK_TESTS=true` (today: `googleRoutesReturnsTrafficAwareDuration`). Free endpoints (Telegram `getMe`, Google Maps short-link expansion) skip when their config is absent but otherwise run unconditionally — `freeEndpointEnv` returns null and the test early-exits if no token is configured. Same posture for `GoogleMapsShareLinkIntegrationTest` which doesn't need *any* config.
 - Credential-gated integration tests never persist secrets. They accept them through environment variables only.
 
 Never check secrets, `local.properties`, or generated JSONL exports into git.

@@ -5,27 +5,42 @@ import okhttp3.Request
 import java.io.IOException
 
 /**
- * OkHttp-backed [ShortLinkExpander]. Issues a HEAD request, lets OkHttp
- * follow redirects, and returns the final URL. We don't care about the
- * response body — only the redirected location, which Google Maps short
- * links resolve to a long URL containing the @lat,lon pattern.
+ * OkHttp-backed [ShortLinkExpander]. Issues a GET (not HEAD) so we get the
+ * full HTML body — Google Maps "place" share URLs carry the actual
+ * coordinate pair only inside the page's data blob, not in the redirected
+ * URL itself. `followRedirects = true` (OkHttp's default) handles the
+ * short-link redirect; we read both `response.request.url` (final URL) and
+ * the body string into the returned ExpandedDocument.
  *
- * `followRedirects = true` (OkHttp's default) does the work; we just need
- * to read `response.request.url` after execute() returns.
+ * Critically, we **do not** set a browser-shaped User-Agent. Firebase
+ * Dynamic Links (which power maps.app.goo.gl) detect browsers and serve
+ * a JS-driven interstitial page that decides whether to deep-link into
+ * the Maps app or fall back to the web URL. That interstitial doesn't
+ * carry coordinates. Without a User-Agent the server returns a clean
+ * HTTP 302 to the underlying Maps place URL, which is what we need.
+ * OkHttp doesn't add User-Agent automatically, so omitting the header
+ * is sufficient.
  */
 class OkHttpShortLinkExpander(
     private val client: OkHttpClient,
 ) : ShortLinkExpander {
-    override suspend fun expand(url: String): String? =
+    override suspend fun expand(url: String): ExpandedDocument? =
         try {
             val request =
                 Request
                     .Builder()
                     .url(url)
-                    .head()
+                    .get()
                     .build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.request.url.toString()
+                if (!response.isSuccessful) {
+                    null
+                } else {
+                    ExpandedDocument(
+                        finalUrl = response.request.url.toString(),
+                        body = response.body?.string().orEmpty(),
+                    )
+                }
             }
         } catch (e: IOException) {
             null

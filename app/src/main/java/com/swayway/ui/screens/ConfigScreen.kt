@@ -258,6 +258,14 @@ private fun PendingLocationCard(
             Spacer(modifier = Modifier.height(8.dp))
             when (pending) {
                 is PendingLocation.Resolved -> {
+                    if (!pending.name.isNullOrBlank()) {
+                        Text(
+                            text = pending.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                    }
                     Text(
                         text = "%.6f, %.6f".format(pending.latLng.latitude, pending.latLng.longitude),
                         style = MaterialTheme.typography.bodyMedium,
