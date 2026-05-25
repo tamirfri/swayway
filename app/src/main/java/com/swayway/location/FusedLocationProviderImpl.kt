@@ -18,7 +18,7 @@ import kotlin.coroutines.resume
  * `getCurrentLocation` with PRIORITY_BALANCED_POWER_ACCURACY — cell+wifi
  * fixes (~1-3km accuracy, no GPS warmup) — which matches the "near home /
  * work?" question SwayWay actually asks. The activation-radius slider's
- * 1000m floor is well within balanced-power's confidence interval.
+ * 2000m floor is well within balanced-power's confidence interval.
  *
  * Returns null when:
  * - ACCESS_COARSE_LOCATION isn't granted (we check inline; lint pattern-

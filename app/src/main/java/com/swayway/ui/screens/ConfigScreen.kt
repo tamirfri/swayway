@@ -59,11 +59,16 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.swayway.domain.ACTIVATION_RADIUS_STEP_METERS
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
+import com.swayway.domain.MAX_ACTIVATION_RADIUS_METERS
+import com.swayway.domain.MAX_CHECK_INTERVAL_MINUTES
+import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
+import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.TimeWindow
 import com.swayway.permissions.BackgroundAccess
 import com.swayway.ui.viewmodel.PasteStatus
@@ -72,6 +77,7 @@ import com.swayway.ui.viewmodel.TestStatus
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun ConfigScreen(
@@ -166,7 +172,7 @@ fun ConfigScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Thresholds",
+            text = "Route timing",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -175,14 +181,14 @@ fun ConfigScreen(
 
         SettingHeader(
             icon = Icons.Rounded.Timer,
-            label = "Alert Threshold: ${config.alertThresholdMinutes} min",
-            infoTitle = "Alert threshold",
+            label = "Commute Duration Target: ${config.alertThresholdMinutes} min",
+            infoTitle = "Commute duration target",
             infoBody =
-                "If the live commute duration is at or below this value, the " +
-                    "first Telegram log message in the current watch window is " +
-                    "loud (notification on). Subsequent below-threshold checks " +
-                    "in the same window are sent silently so the chat record " +
-                    "stays complete without buzzing the phone.",
+                "When the live commute duration is at or below this target, the " +
+                    "first Telegram log message in the current watch window " +
+                    "uses a normal notification. Later checks in the same " +
+                    "window are sent silently so the chat record stays " +
+                    "complete without buzzing the phone again.",
         )
         Slider(
             value = config.alertThresholdMinutes.toFloat(),
@@ -232,34 +238,52 @@ private fun AdvancedSection(
 
     Spacer(modifier = Modifier.height(16.dp))
 
+    val activationRadiusMeters =
+        config.activationRadiusMeters.coerceIn(
+            MIN_ACTIVATION_RADIUS_METERS,
+            MAX_ACTIVATION_RADIUS_METERS,
+        )
     SettingHeader(
         icon = Icons.Rounded.Map,
-        label = "Activation Radius: ${config.activationRadiusMeters.toInt()} m",
+        label = "Activation Radius: ${String.format(Locale.US, "%.1f", activationRadiusMeters / 1000f)} km",
         infoTitle = "Activation radius",
         infoBody =
             "Maximum distance from a direction's origin (Home for Home→Work, " +
                 "Work for Work→Home) at which the worker fires. Each tick " +
                 "checks the phone's approximate location: outside this radius, " +
                 "SwayWay skips the API call and waits for the next tick. " +
-                "Approximate location is accurate to about 1-3 km, so radii " +
-                "below ~1 km would false-negative.",
+                "Approximate location is accurate to about 1-3 km, so 2 km " +
+                "is the smallest useful radius.",
     )
     Slider(
-        value = config.activationRadiusMeters,
-        onValueChange = { onConfigChanged(config.copy(activationRadiusMeters = it)) },
-        // 1000 m floor matches the typical confidence interval of
+        value = activationRadiusMeters,
+        onValueChange = {
+            onConfigChanged(
+                config.copy(
+                    activationRadiusMeters =
+                        (it / ACTIVATION_RADIUS_STEP_METERS).roundToInt() *
+                            ACTIVATION_RADIUS_STEP_METERS,
+                ),
+            )
+        },
+        // 2000 m floor matches the typical confidence interval of
         // ACCESS_COARSE_LOCATION fixes (cell+wifi). 5000 m ceiling — beyond
-        // that the gate provides no useful API-quota savings. 8 intermediate
-        // steps × 500 m = 9 discrete positions: 1000, 1500, 2000, …, 5000.
-        valueRange = 1000f..5000f,
-        steps = 8,
+        // that the gate provides no useful API-quota savings. 5 intermediate
+        // steps × 500 m = 7 discrete positions: 2000, 2500, …, 5000.
+        valueRange = MIN_ACTIVATION_RADIUS_METERS..MAX_ACTIVATION_RADIUS_METERS,
+        steps = 5,
     )
 
     Spacer(modifier = Modifier.height(16.dp))
 
+    val checkIntervalMinutes =
+        config.checkIntervalMinutes.coerceIn(
+            MIN_CHECK_INTERVAL_MINUTES,
+            MAX_CHECK_INTERVAL_MINUTES,
+        )
     SettingHeader(
         icon = Icons.Rounded.Timer,
-        label = "Upper Check Interval: ${config.checkIntervalMinutes} min",
+        label = "Upper Check Interval: $checkIntervalMinutes min",
         infoTitle = "Upper check interval",
         infoBody =
             "Maximum time between two route checks. The adaptive sampler can " +
@@ -267,11 +291,10 @@ private fun AdvancedSection(
                 "extend it past this value.",
     )
     Slider(
-        value = config.checkIntervalMinutes.toFloat(),
+        value = checkIntervalMinutes.toFloat(),
         onValueChange = { onConfigChanged(config.copy(checkIntervalMinutes = it.toInt())) },
-        // 1 min floor to keep cadence tight; 120 min ceiling per the request.
-        valueRange = 1f..120f,
-        steps = 118,
+        valueRange = MIN_CHECK_INTERVAL_MINUTES.toFloat()..MAX_CHECK_INTERVAL_MINUTES.toFloat(),
+        steps = 18,
     )
 
     Spacer(modifier = Modifier.height(24.dp))
@@ -307,6 +330,10 @@ private fun AdvancedSection(
 @Composable
 private fun BackgroundAccessRows() {
     val context = LocalContext.current
+    val bgLocationGranted = BackgroundAccess.isBackgroundLocationGranted(context)
+    val batteryOptDisabled = BackgroundAccess.isBatteryOptimizationDisabled(context)
+    val backgroundReady = bgLocationGranted && batteryOptDisabled
+
     Text(
         text = "Background access",
         style = MaterialTheme.typography.labelLarge,
@@ -319,17 +346,32 @@ private fun BackgroundAccessRows() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Text(
+        text =
+            if (backgroundReady) {
+                "Current state: Good. Background checks can run reliably."
+            } else {
+                "Current state: Needs setup. Background checks may be delayed or skipped."
+            },
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color =
+            if (backgroundReady) {
+                Color(0xFF1B5E20)
+            } else {
+                MaterialTheme.colorScheme.error
+            },
+    )
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    val bgLocationGranted = BackgroundAccess.isBackgroundLocationGranted(context)
     BackgroundAccessRow(
         title = "Background location",
         description =
             if (bgLocationGranted) {
-                "Allowed all the time."
+                "Good: SwayWay can read approximate location while not open."
             } else {
-                "Open Settings → Permissions → Location → Allow all the time."
+                "Needs setup: open Settings → Permissions → Location → Allow all the time."
             },
         granted = bgLocationGranted,
         onAction = { BackgroundAccess.openAppLocationSettings(context) },
@@ -337,14 +379,13 @@ private fun BackgroundAccessRows() {
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    val batteryOptDisabled = BackgroundAccess.isBatteryOptimizationDisabled(context)
     BackgroundAccessRow(
         title = "Battery optimization",
         description =
             if (batteryOptDisabled) {
-                "Unrestricted — WorkManager won't be deferred."
+                "Good: Android is not optimizing SwayWay's background work."
             } else {
-                "Optimized. Tap to allow SwayWay to wake on schedule."
+                "Needs setup: Android may delay checks. Choose Unrestricted or Don't optimize."
             },
         granted = batteryOptDisabled,
         onAction = { BackgroundAccess.requestIgnoreBatteryOptimizations(context) },

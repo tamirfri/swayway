@@ -21,6 +21,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableAndroidTestCoverage = project.findProperty("enableAndroidTestCoverage") == "true"
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -36,6 +40,18 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        animationsDisabled = true
+        managedDevices {
+            localDevices {
+                create("pixelDevice") {
+                    device = "Pixel 8"
+                    apiLevel = 36
+                    systemImageSource = "aosp"
+                }
+            }
+        }
+    }
 
     packaging {
         resources {
@@ -50,6 +66,12 @@ android {
                 )
         }
     }
+}
+
+tasks.register("emulatorSmokeTest") {
+    group = "verification"
+    description = "Runs Android instrumentation smoke tests on a managed emulator."
+    dependsOn("pixelDeviceDebugAndroidTest")
 }
 
 dependencies {

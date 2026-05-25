@@ -9,6 +9,14 @@ import kotlin.test.assertEquals
 
 class AppConfigTest {
     @Test
+    fun defaultsMatchFirstRunTuning() {
+        val config = AppConfig()
+        assertEquals(DEFAULT_ACTIVATION_RADIUS_METERS, config.activationRadiusMeters)
+        assertEquals(DEFAULT_CHECK_INTERVAL_MINUTES, config.checkIntervalMinutes)
+        assertEquals(DEFAULT_ALERT_THRESHOLD_MINUTES, config.alertThresholdMinutes)
+    }
+
+    @Test
     fun roundTripsThroughJson() {
         val config =
             AppConfig(

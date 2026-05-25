@@ -57,6 +57,15 @@ data class TimeWindow(
  */
 enum class Direction { HomeToWork, WorkToHome }
 
+const val MIN_ACTIVATION_RADIUS_METERS: Float = 2000f
+const val MAX_ACTIVATION_RADIUS_METERS: Float = 5000f
+const val ACTIVATION_RADIUS_STEP_METERS: Float = 500f
+const val DEFAULT_ACTIVATION_RADIUS_METERS: Float = 3000f
+const val MIN_CHECK_INTERVAL_MINUTES: Int = 1
+const val MAX_CHECK_INTERVAL_MINUTES: Int = 20
+const val DEFAULT_CHECK_INTERVAL_MINUTES: Int = 10
+const val DEFAULT_ALERT_THRESHOLD_MINUTES: Int = 30
+
 @Serializable
 data class AppConfig(
     val homeLocation: Location? = null,
@@ -64,13 +73,13 @@ data class AppConfig(
     // Maximum distance (meters) from a direction's origin location for the
     // worker to fire. Each tick checks the device's approximate location
     // (cell+wifi, ~1-3km accuracy) — outside this radius, the worker skips
-    // the Routes call. 1500m default matches a comfortable "I'm in the
-    // neighborhood" threshold; ConfigScreen exposes 1000-5000m.
-    val activationRadiusMeters: Float = 1500f,
-    val checkIntervalMinutes: Int = 15,
+    // the Routes call. 3000m default matches a comfortable "I'm in the
+    // neighborhood" threshold; ConfigScreen exposes 2000-5000m.
+    val activationRadiusMeters: Float = DEFAULT_ACTIVATION_RADIUS_METERS,
+    val checkIntervalMinutes: Int = DEFAULT_CHECK_INTERVAL_MINUTES,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
-    val alertThresholdMinutes: Int = 30,
+    val alertThresholdMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
     // Epoch millis of the most recent *loud* Telegram log message. Drives
     // the "loud once per window-day" rule — every check still sends a
     // message, but only the first one that crosses the threshold each window

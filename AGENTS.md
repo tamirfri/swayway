@@ -13,8 +13,8 @@ The Android app owns location, schedules, thresholds, route checks, alert decisi
 Primary verification entrypoint — runs everything end-to-end in one Gradle invocation:
 
 ```sh
-./lint_and_test.sh                # detekt + buildHealth + :common:test + :app:testDebugUnitTest + :app:lintDebug + :app:assembleDebug
-./lint_and_test.sh coverage       # prepends `clean`, appends `koverHtmlReport` + `:common:koverVerify`
+./lint_and_test.sh                # detekt + buildHealth + JVM/unit tests + app lint/assemble + managed-emulator smoke
+./lint_and_test.sh coverage       # prepends `clean`, enables Android test coverage, appends Kover + managed-device coverage reports
 ```
 
 The script assumes `detekt` is on `PATH` (`brew install detekt`) and exits non-zero if it isn't — better than skipping silently while reporting "all stages passed."
@@ -24,6 +24,7 @@ Useful targeted commands:
 - `./gradlew :common:test` — pure JVM unit tests on JUnit 5 (fast, the main place behavior is covered)
 - `./gradlew :common:test --tests "com.swayway.domain.AdaptiveSamplerTest"` — single test class
 - `./gradlew :app:testDebugUnitTest` — app-side unit tests (slot exists; currently empty)
+- `./gradlew :app:emulatorSmokeTest` — Android instrumented tests on the Gradle-managed `pixelDevice` emulator; safe alternative to running tests on the user's phone
 - `./gradlew :app:connectedDebugAndroidTest` — instrumented tests for `SecretRepository` (Keystore) and `ConfigRepository` (DataStore); needs a connected device/emulator
 - `./gradlew :app:lintDebug` — Android lint
 - `./gradlew buildHealth` — dependency-analysis report (unused/misdeclared deps); fatal for both modules

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -68,5 +69,47 @@ class AdaptiveSamplerTest {
 
         val expected = 90.seconds + 500.milliseconds
         assertEquals(expected, sampler.calculateNextDelay(routeDuration, threshold))
+    }
+
+    @ParameterizedTest(name = "[{index}] min={0}s max={1}s")
+    @CsvSource(
+        // minDelay(s) | maxDelay(s)
+        // Negative min delay is never schedulable.
+        " -1,  60",
+        // Max must not be lower than min.
+        " 60,  30",
+    )
+    fun rejectsInvalidDelayBounds(
+        minSeconds: Long,
+        maxSeconds: Long,
+    ) {
+        assertFailsWith<IllegalArgumentException> {
+            AdaptiveSampler(
+                minDelay = minSeconds.seconds,
+                maxDelay = maxSeconds.seconds,
+            )
+        }
+    }
+
+    @ParameterizedTest(name = "[{index}] duration={0} threshold={1} -> {2}m")
+    @CsvSource(
+        // duration | thresholdMinutes | expectedMinutes
+        // Null/invalid Routes duration falls back to max delay.
+        "       ,     30,              10.0",
+        "broken,      30,              10.0",
+        // At or below threshold clamps to min delay.
+        "1800s,       30,               1.0",
+        // Fractional minutes are preserved through the string adapter.
+        "1890s,       30,               1.5",
+    )
+    fun calculatesNextDelayMinutesFromGoogleDurationStrings(
+        durationString: String?,
+        thresholdMinutes: Int,
+        expectedMinutes: Double,
+    ) {
+        assertEquals(
+            expectedMinutes,
+            sampler.calculateNextDelayMinutes(durationString, thresholdMinutes),
+        )
     }
 }

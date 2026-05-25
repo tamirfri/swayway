@@ -14,10 +14,10 @@ case "$MODE" in
 	;;
 esac
 
-detekt --config detekt.yaml --max-issues 0 --input "app,common"
+detekt --config detekt.yaml --max-issues 0
 
 if [ "$MODE" = "coverage" ]; then
-	set -- clean
+	set -- -PenableAndroidTestCoverage=true clean
 else
 	set --
 fi
@@ -27,9 +27,12 @@ set -- "$@" \
 	:common:koverVerify \
 	:app:testDebugUnitTest \
 	:app:lintDebug \
-	:app:assembleDebug
+	:app:assembleDebug \
+	:app:emulatorSmokeTest
 if [ "$MODE" = "coverage" ]; then
-	set -- "$@" koverHtmlReport
+	set -- "$@" \
+		koverHtmlReport \
+		:app:createManagedDeviceDebugAndroidTestCoverageReport
 fi
 ./gradlew "$@"
 
