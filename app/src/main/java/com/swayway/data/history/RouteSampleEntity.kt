@@ -3,7 +3,9 @@ package com.swayway.data.history
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
+import com.swayway.domain.TriggerSource
 
 @Entity(tableName = "route_samples")
 data class RouteSampleEntity(
@@ -20,6 +22,12 @@ data class RouteSampleEntity(
     val originName: String,
     @ColumnInfo(name = "destination_name")
     val destinationName: String,
+    // Stored as enum names so future renames stay textually grep-able and
+    // JSONL exports use the same literals as the in-memory representation.
+    @ColumnInfo(name = "trigger_source")
+    val triggerSource: String = TriggerSource.Interval.name,
+    @ColumnInfo(name = "direction")
+    val direction: String = Direction.HomeToWork.name,
 ) {
     fun toDomain(): RouteSample =
         RouteSample(
@@ -29,6 +37,8 @@ data class RouteSampleEntity(
             distanceMeters = distanceMeters,
             originName = originName,
             destinationName = destinationName,
+            triggerSource = TriggerSource.valueOf(triggerSource),
+            direction = Direction.valueOf(direction),
         )
 
     companion object {
@@ -40,6 +50,8 @@ data class RouteSampleEntity(
                 distanceMeters = sample.distanceMeters,
                 originName = sample.originName,
                 destinationName = sample.destinationName,
+                triggerSource = sample.triggerSource.name,
+                direction = sample.direction.name,
             )
     }
 }

@@ -18,7 +18,6 @@ import kotlinx.serialization.json.Json
  *   converges to the latest field set with each save.
  *
  * Centralizing the policy here means:
- *   - One place to update if we add migration logic later.
  *   - Pure, JVM-testable: schema-drift cases don't need a DataStore.
  *   - The repository layer is a thin adapter that doesn't decide policy.
  */

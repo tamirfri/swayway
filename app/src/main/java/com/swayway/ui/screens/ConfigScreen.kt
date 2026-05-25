@@ -58,11 +58,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
+import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.TimeWindow
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
+import com.swayway.ui.viewmodel.TestStatus
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -72,11 +74,14 @@ fun ConfigScreen(
     config: AppConfig,
     pendingLocation: PendingLocation?,
     pasteStatus: Map<LocationTarget, PasteStatus>,
+    testStatus: Map<Direction, TestStatus>,
     onConfigChanged: (AppConfig) -> Unit,
     onApplyPendingLocationTo: (LocationTarget) -> Unit,
     onDismissPendingLocation: () -> Unit,
     onPasteForTarget: (String, LocationTarget) -> Unit,
     onDismissPasteStatus: (LocationTarget) -> Unit,
+    onRunDirectionTest: (Direction) -> Unit,
+    onDismissTestStatus: (Direction) -> Unit,
 ) {
     Column(
         modifier =
@@ -188,14 +193,23 @@ fun ConfigScreen(
 
         // Advanced section — collapsed by default. Houses everything most
         // users won't need to touch on first setup.
-        AdvancedSection(config = config, onConfigChanged = onConfigChanged)
+        AdvancedSection(
+            config = config,
+            testStatus = testStatus,
+            onConfigChanged = onConfigChanged,
+            onRunDirectionTest = onRunDirectionTest,
+            onDismissTestStatus = onDismissTestStatus,
+        )
     }
 }
 
 @Composable
 private fun AdvancedSection(
     config: AppConfig,
+    testStatus: Map<Direction, TestStatus>,
     onConfigChanged: (AppConfig) -> Unit,
+    onRunDirectionTest: (Direction) -> Unit,
+    onDismissTestStatus: (Direction) -> Unit,
 ) {
     Text(
         text = "Advanced",
@@ -216,16 +230,17 @@ private fun AdvancedSection(
 
     SettingHeader(
         icon = Icons.Rounded.Map,
-        label = "Geofence Radius: ${config.geofenceRadiusMeters.toInt()} m",
-        infoTitle = "Geofence radius",
+        label = "Activation Radius: ${config.activationRadiusMeters.toInt()} m",
+        infoTitle = "Activation radius",
         infoBody =
-            "How close to home or work the phone must be before SwayWay starts " +
-                "checking the commute. Smaller is more precise but more sensitive " +
-                "to GPS jitter; larger is forgiving but may start checks early.",
+            "Maximum distance from a direction's origin (Home for Home→Work, " +
+                "Work for Work→Home) at which the worker fires. Each tick " +
+                "checks the phone's current location: outside this radius, " +
+                "SwayWay skips the API call and waits for the next tick.",
     )
     Slider(
-        value = config.geofenceRadiusMeters,
-        onValueChange = { onConfigChanged(config.copy(geofenceRadiusMeters = it)) },
+        value = config.activationRadiusMeters,
+        onValueChange = { onConfigChanged(config.copy(activationRadiusMeters = it)) },
         // 100 m floor avoids GPS-jitter false positives; 1500 m ceiling matches
         // the user's configured cap. 13 intermediate steps × 100 m = 14
         // discrete positions: 100, 200, 300, ..., 1500.
@@ -251,7 +266,156 @@ private fun AdvancedSection(
         valueRange = 1f..120f,
         steps = 118,
     )
+
+    Spacer(modifier = Modifier.height(24.dp))
+
+    DirectionTestRow(
+        testStatus = testStatus,
+        onRunDirectionTest = onRunDirectionTest,
+        onDismissTestStatus = onDismissTestStatus,
+    )
 }
+
+/**
+ * Two manual-test buttons (H→W, W→H) at the bottom of Advanced. Each runs
+ * a one-shot route check that bypasses watch-window timing but still
+ * respects monitoring-paused, missing-location, activation-radius, and
+ * missing-secrets gates. Result lands inline below the buttons until the
+ * user dismisses or runs another test. Buttons disable while in flight to
+ * prevent double-tap quota burn.
+ */
+@Composable
+private fun DirectionTestRow(
+    testStatus: Map<Direction, TestStatus>,
+    onRunDirectionTest: (Direction) -> Unit,
+    onDismissTestStatus: (Direction) -> Unit,
+) {
+    Text(
+        text = "Test route",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+    )
+    Text(
+        text =
+            "Run a one-shot check now, regardless of weekday/time. " +
+                "Still requires monitoring on, locations set, secrets saved, " +
+                "and the phone within the activation radius.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    val homeStatus = testStatus[Direction.HomeToWork] ?: TestStatus.Idle
+    val workStatus = testStatus[Direction.WorkToHome] ?: TestStatus.Idle
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { onRunDirectionTest(Direction.HomeToWork) },
+            enabled = homeStatus !is TestStatus.InFlight,
+            modifier = Modifier.weight(1f),
+        ) { Text("Test 🏠→🏢") }
+        OutlinedButton(
+            onClick = { onRunDirectionTest(Direction.WorkToHome) },
+            enabled = workStatus !is TestStatus.InFlight,
+            modifier = Modifier.weight(1f),
+        ) { Text("Test 🏢→🏠") }
+    }
+
+    DirectionTestStatusLine(
+        direction = Direction.HomeToWork,
+        status = homeStatus,
+        onDismiss = onDismissTestStatus,
+    )
+    DirectionTestStatusLine(
+        direction = Direction.WorkToHome,
+        status = workStatus,
+        onDismiss = onDismissTestStatus,
+    )
+}
+
+@Composable
+private fun DirectionTestStatusLine(
+    direction: Direction,
+    status: TestStatus,
+    onDismiss: (Direction) -> Unit,
+) {
+    when (status) {
+        is TestStatus.Idle -> {
+            Unit
+        }
+
+        is TestStatus.InFlight -> {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Testing ${direction.label()}…",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        is TestStatus.Completed -> {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${direction.label()}: ${status.result.userMessage()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        if (status.result is DirectionTestResult.Success) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onDismiss(direction) }) { Text("Dismiss") }
+            }
+        }
+    }
+}
+
+private fun Direction.label(): String =
+    when (this) {
+        Direction.HomeToWork -> "🏠→🏢"
+        Direction.WorkToHome -> "🏢→🏠"
+    }
+
+private fun DirectionTestResult.userMessage(): String =
+    when (this) {
+        is DirectionTestResult.MonitoringPaused -> {
+            "Monitoring is paused. Enable it on the Dashboard."
+        }
+
+        is DirectionTestResult.MissingLocation -> {
+            "Set Home and Work locations first."
+        }
+
+        is DirectionTestResult.LocationUnavailable -> {
+            "Couldn't read the phone's location. Check location permission."
+        }
+
+        is DirectionTestResult.OutsideRadius -> {
+            "${distanceMeters}m from $originName (radius ${radiusMeters}m). Get closer to test."
+        }
+
+        is DirectionTestResult.MissingSecrets -> {
+            "Save Routes API key, Telegram bot token, and chat ID first."
+        }
+
+        is DirectionTestResult.RouteFailure -> {
+            "Routes API failed: $cause"
+        }
+
+        is DirectionTestResult.Success -> {
+            "$durationMinutes min ✅"
+        }
+    }
 
 @Composable
 private fun PendingLocationCard(

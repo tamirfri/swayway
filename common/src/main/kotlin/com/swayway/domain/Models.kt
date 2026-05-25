@@ -61,7 +61,12 @@ enum class Direction { HomeToWork, WorkToHome }
 data class AppConfig(
     val homeLocation: Location? = null,
     val workLocation: Location? = null,
-    val geofenceRadiusMeters: Float = 100f,
+    // Maximum distance (meters) from a direction's origin location for the
+    // worker to fire. Each tick checks the device's current location: if it's
+    // farther than this from the active direction's origin, the worker skips
+    // the Routes call and reschedules. Replaces the previous system-level
+    // geofence registration with a per-tick distance check.
+    val activationRadiusMeters: Float = 100f,
     val checkIntervalMinutes: Int = 15,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,

@@ -21,11 +21,15 @@ import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
+import com.swayway.domain.TriggerSource
 import com.swayway.domain.activeDirection
 import com.swayway.domain.alertDecision
 import com.swayway.domain.errorLog
+import com.swayway.domain.haversineDistanceMeters
+import com.swayway.domain.isWithinRadius
 import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.toGoogleDurationOrNull
+import com.swayway.location.FusedLocationProviderImpl
 import com.swayway.security.SecretRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -41,6 +45,7 @@ class CommuteWorker(
     private val secretRepository = SecretRepository(appContext)
     private val configRepository = ConfigRepository(appContext)
     private val routeHistoryRepository = RouteHistoryRepository(appContext)
+    private val locationProvider = FusedLocationProviderImpl(appContext)
     private val sampler = AdaptiveSampler()
 
     private val googleApi = ApiClientFactory.createGoogleRoutesApi()
@@ -74,6 +79,45 @@ class CommuteWorker(
         val direction = config.activeDirection(now)
         if (direction == null) {
             scheduleAtNextWindowStart(config, now)
+            return Result.success()
+        }
+
+        // Activation-radius gate: AND of "inside watch window" + "near the
+        // active direction's origin". Replaces the previous system-level
+        // geofence registration. Outside the radius, skip the Routes call
+        // and try again at the upper check interval.
+        val origin =
+            when (direction) {
+                Direction.HomeToWork -> home
+                Direction.WorkToHome -> work
+            }
+        val current = locationProvider.current()
+        if (current == null) {
+            Log.w(TAG, "Location unavailable; rescheduling at upper check interval")
+            scheduleAtCheckInterval(config)
+            return Result.success()
+        }
+        if (!isWithinRadius(
+                currentLat = current.latitude,
+                currentLon = current.longitude,
+                originLat = origin.latitude,
+                originLon = origin.longitude,
+                radiusMeters = config.activationRadiusMeters,
+            )
+        ) {
+            val distance =
+                haversineDistanceMeters(
+                    current.latitude,
+                    current.longitude,
+                    origin.latitude,
+                    origin.longitude,
+                ).toInt()
+            Log.d(
+                TAG,
+                "Outside activation radius for ${direction.name}: ${distance}m > " +
+                    "${config.activationRadiusMeters.toInt()}m; rescheduling at upper check interval",
+            )
+            scheduleAtCheckInterval(config)
             return Result.success()
         }
 
@@ -153,6 +197,8 @@ class CommuteWorker(
                         distanceMeters = route.distanceMeters,
                         originName = origin.name,
                         destinationName = destination.name,
+                        triggerSource = TriggerSource.Interval,
+                        direction = direction,
                     ),
                 )
             }
@@ -270,6 +316,25 @@ class CommuteWorker(
                 .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
                 .build()
 
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            nextRequest,
+        )
+    }
+
+    /**
+     * Inside the watch window but outside the activation radius (or location
+     * unavailable). Reschedule at the user-configured upper check interval —
+     * the same knob that bounds organic check cadence — instead of the
+     * window-start cadence used when off-day or off-hours.
+     */
+    private fun scheduleAtCheckInterval(config: AppConfig) {
+        val minutes = config.checkIntervalMinutes.toLong().coerceAtLeast(1)
+        val nextRequest =
+            OneTimeWorkRequestBuilder<CommuteWorker>()
+                .setInitialDelay(minutes, TimeUnit.MINUTES)
+                .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             UNIQUE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,

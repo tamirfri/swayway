@@ -39,7 +39,7 @@ class ConfigRepositoryTest {
         workLat: Double?,
         workLon: Double?,
         workName: String?,
-        geofenceRadiusMeters: Float,
+        activationRadiusMeters: Float,
         checkIntervalMinutes: Int,
         isMonitoringEnabled: Boolean,
         telegramChatId: String?,
@@ -51,7 +51,7 @@ class ConfigRepositoryTest {
             AppConfig(
                 homeLocation = locationOrNull(homeLat, homeLon, homeName),
                 workLocation = locationOrNull(workLat, workLon, workName),
-                geofenceRadiusMeters = geofenceRadiusMeters,
+                activationRadiusMeters = activationRadiusMeters,
                 checkIntervalMinutes = checkIntervalMinutes,
                 isMonitoringEnabled = isMonitoringEnabled,
                 telegramChatId = telegramChatId,

@@ -13,7 +13,7 @@ class AppConfigTest {
         val config =
             AppConfig(
                 homeLocation = Location(10.0, 20.0, "Home"),
-                geofenceRadiusMeters = 150f,
+                activationRadiusMeters = 150f,
             )
         assertEquals(config, Json.decodeFromString(Json.encodeToString(config)))
     }

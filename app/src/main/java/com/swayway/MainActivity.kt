@@ -1,13 +1,20 @@
 package com.swayway
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
+import com.swayway.location.FusedLocationProviderImpl
 import com.swayway.security.SecretRepository
 import com.swayway.ui.navigation.Route
 import com.swayway.ui.navigation.SwayWayNavHost
@@ -24,13 +31,41 @@ class MainActivity : ComponentActivity() {
         val secretRepository = SecretRepository(this)
         val configRepository = ConfigRepository(this)
         val routeHistoryRepository = RouteHistoryRepository(this)
-        viewModel = AppViewModel(configRepository, secretRepository, routeHistoryRepository)
+        val locationProvider = FusedLocationProviderImpl(this)
+        viewModel =
+            AppViewModel(
+                configRepository = configRepository,
+                secretRepository = secretRepository,
+                routeHistoryRepository = routeHistoryRepository,
+                locationProvider = locationProvider,
+            )
 
         // Handle a share that launched a fresh process (cold start path).
         handleShareIntent(intent)
 
         setContent {
             SwayWayTheme {
+                // Compose-side one-shot permission request. Worker (and the
+                // manual test path) need ACCESS_FINE_LOCATION to gate route
+                // checks on whether the device is near the configured origin.
+                // If denied, location-unavailable is treated as "skip the
+                // Routes call" — the app stays functional, just doesn't fire
+                // while away.
+                val permissionLauncher =
+                    rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission(),
+                        onResult = { /* observed via PackageManager.checkSelfPermission */ },
+                    )
+                LaunchedEffect(Unit) {
+                    if (ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                }
+
                 val backStack = rememberNavBackStack(Route.Dashboard)
                 SwayWayNavHost(viewModel, backStack)
             }

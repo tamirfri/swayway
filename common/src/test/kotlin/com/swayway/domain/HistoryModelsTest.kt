@@ -113,6 +113,39 @@ class HistoryModelsTest {
     }
 
     @Test
+    fun jsonlRoundTripPreservesTriggerAndDirection() {
+        // New fields added after the initial schema. Default Interval/HomeToWork
+        // make older JSONL files (without these keys) decode cleanly; newer
+        // samples must round-trip the explicit values.
+        val testSample =
+            RouteSample(
+                timestamp = Instant.parse("2026-05-20T06:05:00Z").toEpochMilli(),
+                durationSeconds = 1_500,
+                originName = "Home",
+                destinationName = "Work",
+                triggerSource = TriggerSource.Test,
+                direction = Direction.HomeToWork,
+            )
+        val workTrip =
+            RouteSample(
+                timestamp = Instant.parse("2026-05-20T17:05:00Z").toEpochMilli(),
+                durationSeconds = 1_800,
+                originName = "Work",
+                destinationName = "Home",
+                triggerSource = TriggerSource.Interval,
+                direction = Direction.WorkToHome,
+            )
+        val source = History(listOf(testSample, workTrip))
+        val decoded = History.fromJsonl(source.toJsonl())
+        // Newest-first ordering inverts the input.
+        assertEquals(listOf(workTrip, testSample), decoded.samples)
+        assertEquals(TriggerSource.Test, decoded.samples[1].triggerSource)
+        assertEquals(Direction.HomeToWork, decoded.samples[1].direction)
+        assertEquals(TriggerSource.Interval, decoded.samples[0].triggerSource)
+        assertEquals(Direction.WorkToHome, decoded.samples[0].direction)
+    }
+
+    @Test
     fun jsonlRoundTripIsStableAfterSorting() {
         val sortedHistory =
             History(

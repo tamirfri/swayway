@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [RouteSampleEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class SwayWayDatabase : RoomDatabase() {
@@ -24,7 +24,13 @@ abstract class SwayWayDatabase : RoomDatabase() {
                         context.applicationContext,
                         SwayWayDatabase::class.java,
                         "swayway.db",
-                    ).build()
+                    )
+                    // Pre-ship: schema changes drop existing route history
+                    // rather than running a hand-written Migration. Once the
+                    // app ships, replace this with explicit Migration objects
+                    // for any additional columns.
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
                     .also { instance = it }
             }
     }

@@ -13,7 +13,7 @@ class AppConfigJsonTest {
             AppConfig(
                 homeLocation = Location(32.0, 34.0, "Home"),
                 workLocation = Location(32.1, 34.1, "Work"),
-                geofenceRadiusMeters = 250f,
+                activationRadiusMeters = 250f,
                 checkIntervalMinutes = 20,
                 isMonitoringEnabled = true,
                 telegramChatId = "89317086",
@@ -57,6 +57,9 @@ class AppConfigJsonTest {
         // New-schema-only fields fall back to AppConfig() defaults.
         assertEquals(null, decoded.lastLoudAtEpochMillis)
         assertEquals(null, decoded.lastLoudMessageId)
+        // Field renames (e.g. geofenceRadiusMeters → activationRadiusMeters)
+        // hit the same unknown-key path; the new field gets its default.
+        assertEquals(AppConfig().activationRadiusMeters, decoded.activationRadiusMeters)
     }
 
     @Test

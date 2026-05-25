@@ -7,19 +7,31 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
+import com.swayway.api.google.LocationContainer
+import com.swayway.api.google.RoutesRequest
+import com.swayway.api.google.Waypoint
+import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.firstPrivateChatId
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AppConfig
+import com.swayway.domain.Direction
+import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.History
 import com.swayway.domain.Location
+import com.swayway.domain.LocationProvider
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.OkHttpShortLinkExpander
+import com.swayway.domain.RouteSample
 import com.swayway.domain.Secrets
 import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
+import com.swayway.domain.TriggerSource
+import com.swayway.domain.haversineDistanceMeters
+import com.swayway.domain.isWithinRadius
 import com.swayway.domain.resolveSharedLocation
+import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,10 +103,27 @@ sealed interface ChatIdDiscovery {
     ) : ChatIdDiscovery
 }
 
+/**
+ * Per-direction status for a manual test run from Settings. Idle while no
+ * test is pending; InFlight while the route check is running; Completed
+ * carries the terminal [DirectionTestResult] (success or any failure
+ * variant) until the user dismisses or runs another test.
+ */
+sealed interface TestStatus {
+    data object Idle : TestStatus
+
+    data object InFlight : TestStatus
+
+    data class Completed(
+        val result: DirectionTestResult,
+    ) : TestStatus
+}
+
 class AppViewModel(
     private val configRepository: ConfigRepository,
     private val secretRepository: SecretRepository,
     private val routeHistoryRepository: RouteHistoryRepository,
+    private val locationProvider: LocationProvider,
     private val shortLinkExpander: ShortLinkExpander = OkHttpShortLinkExpander(OkHttpClient()),
 ) : ViewModel() {
     val config: StateFlow<AppConfig> =
@@ -126,6 +155,12 @@ class AppViewModel(
 
     private val _chatIdDiscovery = MutableStateFlow<ChatIdDiscovery>(ChatIdDiscovery.Idle)
     val chatIdDiscovery: StateFlow<ChatIdDiscovery> = _chatIdDiscovery.asStateFlow()
+
+    // Per-direction test status — keyed so each button maintains its own
+    // Idle/InFlight/Completed independently. Buttons disable on InFlight to
+    // prevent double-tap quota burn against the Routes API.
+    private val _testStatus = MutableStateFlow<Map<Direction, TestStatus>>(emptyMap())
+    val testStatus: StateFlow<Map<Direction, TestStatus>> = _testStatus.asStateFlow()
 
     fun updateConfig(newConfig: AppConfig) {
         viewModelScope.launch {
@@ -302,6 +337,144 @@ class AppViewModel(
 
     fun dismissChatIdDiscovery() {
         _chatIdDiscovery.value = ChatIdDiscovery.Idle
+    }
+
+    /**
+     * Run a manual one-shot route check for [direction]. Bypasses the
+     * watch-window/weekday gate — that's the whole point of a "test" — but
+     * still respects the gates that protect data integrity:
+     *  - Monitoring must be enabled
+     *  - The direction's locations must be configured
+     *  - Device must be inside the activation radius of the trip's origin
+     *  - Routes API key + Telegram bot token must be set
+     *
+     * On success, writes a [RouteSample] with [TriggerSource.Test] to Room
+     * and sends a silent Telegram log line (so the chat history records the
+     * test). The pin and "loud once per window" state are not touched —
+     * tests don't pretend to be the first organic alert of the day.
+     */
+    fun runDirectionTest(direction: Direction) {
+        viewModelScope.launch {
+            updateTestStatus(direction, TestStatus.InFlight)
+            val result =
+                withContext(Dispatchers.IO) {
+                    runDirectionTestBlocking(direction)
+                }
+            updateTestStatus(direction, TestStatus.Completed(result))
+        }
+    }
+
+    fun dismissTestStatus(direction: Direction) {
+        updateTestStatus(direction, TestStatus.Idle)
+    }
+
+    private fun updateTestStatus(
+        direction: Direction,
+        status: TestStatus,
+    ) {
+        _testStatus.update { current ->
+            if (status == TestStatus.Idle) current - direction else current + (direction to status)
+        }
+    }
+
+    private suspend fun runDirectionTestBlocking(direction: Direction): DirectionTestResult {
+        val cfg = config.value
+        if (!cfg.isMonitoringEnabled) return DirectionTestResult.MonitoringPaused
+
+        val (origin, destination) =
+            when (direction) {
+                Direction.HomeToWork -> (cfg.homeLocation to cfg.workLocation)
+                Direction.WorkToHome -> (cfg.workLocation to cfg.homeLocation)
+            }
+        if (origin == null || destination == null) return DirectionTestResult.MissingLocation
+
+        val current = locationProvider.current() ?: return DirectionTestResult.LocationUnavailable
+        if (!isWithinRadius(
+                currentLat = current.latitude,
+                currentLon = current.longitude,
+                originLat = origin.latitude,
+                originLon = origin.longitude,
+                radiusMeters = cfg.activationRadiusMeters,
+            )
+        ) {
+            val distance =
+                haversineDistanceMeters(
+                    current.latitude,
+                    current.longitude,
+                    origin.latitude,
+                    origin.longitude,
+                ).toInt()
+            return DirectionTestResult.OutsideRadius(
+                distanceMeters = distance,
+                radiusMeters = cfg.activationRadiusMeters.toInt(),
+                originName = origin.name.ifBlank { "origin" },
+            )
+        }
+
+        val secrets = secretRepository.getSecrets()
+        val googleKey = secrets.googleRoutesApiKey
+        val telegramToken = secrets.telegramBotToken
+        val chatId = cfg.telegramChatId
+        if (googleKey.isNullOrBlank() || telegramToken.isNullOrBlank() || chatId.isNullOrBlank()) {
+            return DirectionTestResult.MissingSecrets
+        }
+
+        return try {
+            val response =
+                ApiClientFactory.createGoogleRoutesApi().computeRoutes(
+                    apiKey = googleKey,
+                    request =
+                        RoutesRequest(
+                            origin =
+                                Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
+                            destination =
+                                Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
+                        ),
+                )
+            val route = response.routes.firstOrNull() ?: return DirectionTestResult.RouteFailure("Routes API returned no routes")
+            val durationSeconds =
+                route.duration
+                    ?.toGoogleDurationOrNull()
+                    ?.inWholeSeconds
+                    ?.toInt()
+                    ?: return DirectionTestResult.RouteFailure("Routes API returned no duration")
+            val staticDurationSeconds =
+                route.staticDuration
+                    ?.toGoogleDurationOrNull()
+                    ?.inWholeSeconds
+                    ?.toInt()
+
+            routeHistoryRepository.addSample(
+                RouteSample(
+                    timestamp = System.currentTimeMillis(),
+                    durationSeconds = durationSeconds,
+                    staticDurationSeconds = staticDurationSeconds,
+                    distanceMeters = route.distanceMeters,
+                    originName = origin.name,
+                    destinationName = destination.name,
+                    triggerSource = TriggerSource.Test,
+                    direction = direction,
+                ),
+            )
+
+            // Silent Telegram log line so the chat record stays complete; pin
+            // and loud-once state are deliberately not touched by test runs.
+            val arrow = if (direction == Direction.HomeToWork) "🏠→🏢" else "🏢→🏠"
+            val message = "$arrow ${durationSeconds / 60} min · test"
+            ApiClientFactory.createTelegramApi().sendMessage(
+                url = telegramMethodUrl(telegramToken, "sendMessage"),
+                request =
+                    SendMessageRequest(
+                        chat_id = chatId,
+                        text = message,
+                        disable_notification = true,
+                    ),
+            )
+
+            DirectionTestResult.Success(durationMinutes = durationSeconds / 60)
+        } catch (e: Exception) {
+            DirectionTestResult.RouteFailure(e.message ?: e::class.simpleName.orEmpty())
+        }
     }
 
     fun saveSecrets(secrets: Secrets) {

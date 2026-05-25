@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.swayway.domain.History
 import com.swayway.domain.RouteHistoryInterval
 import com.swayway.domain.RouteSample
+import com.swayway.domain.TriggerSource
 import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -255,6 +256,20 @@ fun SampleItem(
                                 Modifier
                                     .background(MaterialTheme.colorScheme.error, MaterialTheme.shapes.small)
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (sample.triggerSource == TriggerSource.Test) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "TEST",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier =
+                                Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.tertiaryContainer,
+                                        MaterialTheme.shapes.small,
+                                    ).padding(horizontal = 4.dp, vertical = 2.dp),
                         )
                     }
                 }

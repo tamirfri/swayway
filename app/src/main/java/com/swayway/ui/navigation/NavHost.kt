@@ -38,6 +38,7 @@ fun SwayWayNavHost(
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
     val pendingLocation by viewModel.pendingLocation.collectAsStateWithLifecycle()
     val pasteStatus by viewModel.pasteStatus.collectAsStateWithLifecycle()
+    val testStatus by viewModel.testStatus.collectAsStateWithLifecycle()
     val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
@@ -133,6 +134,7 @@ fun SwayWayNavHost(
                                     config = config,
                                     pendingLocation = pendingLocation,
                                     pasteStatus = pasteStatus,
+                                    testStatus = testStatus,
                                     onConfigChanged = { viewModel.updateConfig(it) },
                                     onApplyPendingLocationTo = { viewModel.applyPendingLocationTo(it) },
                                     onDismissPendingLocation = { viewModel.dismissPendingLocation() },
@@ -140,6 +142,8 @@ fun SwayWayNavHost(
                                         viewModel.receivePastedTextFor(text, target)
                                     },
                                     onDismissPasteStatus = { viewModel.dismissPasteStatus(it) },
+                                    onRunDirectionTest = { viewModel.runDirectionTest(it) },
+                                    onDismissTestStatus = { viewModel.dismissTestStatus(it) },
                                 )
                             },
                         )

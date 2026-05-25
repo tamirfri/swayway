@@ -8,6 +8,17 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/**
+ * Why a sample exists. [Interval] = the worker's scheduled run inside a watch
+ * window (geofence + time-of-day + monitoring flag all aligned). [Test] = a
+ * one-shot user-initiated check from Settings, used to verify the wiring
+ * without waiting for the next window.
+ *
+ * Orthogonal to [Direction] (which tip of the commute) so that adding a third
+ * trigger source later doesn't 2× the value space.
+ */
+enum class TriggerSource { Interval, Test }
+
 @Serializable
 data class RouteSample(
     val timestamp: Long,
@@ -16,6 +27,13 @@ data class RouteSample(
     val distanceMeters: Int? = null,
     val originName: String = "",
     val destinationName: String = "",
+    // Default Interval so older JSONL rows (before the trigger column existed)
+    // round-trip as worker-originated. Test samples ship with the explicit
+    // value because they're the new minority.
+    val triggerSource: TriggerSource = TriggerSource.Interval,
+    // Default HomeToWork mirrors the brief's primary case for back-compat.
+    // New code paths always pass Direction explicitly.
+    val direction: Direction = Direction.HomeToWork,
 ) {
     val delaySeconds: Int
         get() = staticDurationSeconds?.let { durationSeconds - it } ?: 0
