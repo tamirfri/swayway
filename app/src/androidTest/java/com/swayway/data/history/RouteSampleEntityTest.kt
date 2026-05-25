@@ -2,7 +2,7 @@ package com.swayway.data.history
 
 import com.swayway.domain.RouteSample
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 
 /**
@@ -12,53 +12,36 @@ import kotlin.test.assertEquals
  * the moment domain and entity diverge.
  */
 class RouteSampleEntityTest {
-    companion object {
-        @JvmStatic
-        @Suppress("unused")
-        fun roundTripCases(): List<RouteSample> =
-            listOf(
-                // All fields populated.
-                RouteSample(
-                    timestamp = 1_700_000_000_000L,
-                    durationSeconds = 1_500,
-                    staticDurationSeconds = 1_200,
-                    distanceMeters = 9_000,
-                    originName = "Home",
-                    destinationName = "Work",
-                ),
-                // Both nullables absent.
-                RouteSample(
-                    timestamp = 1_700_000_000_000L,
-                    durationSeconds = 1_500,
-                    staticDurationSeconds = null,
-                    distanceMeters = null,
-                    originName = "Home",
-                    destinationName = "Work",
-                ),
-                // Only staticDurationSeconds absent.
-                RouteSample(
-                    timestamp = 1_700_000_000_000L,
-                    durationSeconds = 1_800,
-                    staticDurationSeconds = null,
-                    distanceMeters = 12_000,
-                    originName = "Home",
-                    destinationName = "Work",
-                ),
-                // Only distanceMeters absent.
-                RouteSample(
-                    timestamp = 1_700_000_000_000L,
-                    durationSeconds = 2_400,
-                    staticDurationSeconds = 1_800,
-                    distanceMeters = null,
-                    originName = "Work",
-                    destinationName = "Home",
-                ),
+    @ParameterizedTest(name = "[{index}] static={2} distance={3}")
+    @CsvSource(
+        // timestamp        | durationSeconds | staticDurationSeconds | distanceMeters | originName | destinationName
+        // All fields populated.
+        " 1700000000000,      1500,             1200,                  9000,            Home,        Work",
+        // Both nullables absent.
+        " 1700000000000,      1500,                 ,                      ,            Home,        Work",
+        // Only staticDurationSeconds absent.
+        " 1700000000000,      1800,                 ,                  12000,           Home,        Work",
+        // Only distanceMeters absent.
+        " 1700000000000,      2400,             1800,                      ,            Work,        Home",
+    )
+    fun fromDomainToDomainIsIdentity(
+        timestamp: Long,
+        durationSeconds: Int,
+        staticDurationSeconds: Int?,
+        distanceMeters: Int?,
+        originName: String,
+        destinationName: String,
+    ) {
+        val original =
+            RouteSample(
+                timestamp = timestamp,
+                durationSeconds = durationSeconds,
+                staticDurationSeconds = staticDurationSeconds,
+                distanceMeters = distanceMeters,
+                originName = originName,
+                destinationName = destinationName,
             )
-    }
 
-    @ParameterizedTest(name = "[{index}] {0}")
-    @MethodSource("roundTripCases")
-    fun fromDomainToDomainIsIdentity(sample: RouteSample) {
-        assertEquals(sample, RouteSampleEntity.fromDomain(sample).toDomain())
+        assertEquals(original, RouteSampleEntity.fromDomain(original).toDomain())
     }
 }

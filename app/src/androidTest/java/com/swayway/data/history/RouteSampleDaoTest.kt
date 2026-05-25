@@ -9,7 +9,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 
 /**
@@ -18,6 +18,10 @@ import kotlin.test.assertEquals
  * of the entire history feature; without coverage here, schema changes,
  * @Query mismatches, or Flow lifecycle bugs would only surface as silent
  * UI regressions through RouteHistoryRepository.
+ *
+ * The parameterized cases encode a list of RouteSamples as a CSV row of
+ * (timestamp, durationSeconds) pairs separated by ';'. Empty fields denote
+ * "no sample"; the test parses the row into a List<RouteSample> at runtime.
  */
 class RouteSampleDaoTest {
     private lateinit var db: SwayWayDatabase
@@ -39,72 +43,49 @@ class RouteSampleDaoTest {
         db.close()
     }
 
-    companion object {
-        @JvmStatic
-        @Suppress("unused")
-        fun multiSampleCases(): List<List<RouteSample>> =
-            listOf(
-                // Single sample — basic insert/read sanity.
-                listOf(sample(t = 1_000L, durationSeconds = 1_500)),
-                // Two samples in chronological order — DAO must return newest-first.
-                listOf(
-                    sample(t = 1_000L, durationSeconds = 1_500),
-                    sample(t = 2_000L, durationSeconds = 1_800),
-                ),
-                // Inserted in reverse — same expected output ordering.
-                listOf(
-                    sample(t = 2_000L, durationSeconds = 1_800),
-                    sample(t = 1_000L, durationSeconds = 1_500),
-                ),
-                // Three samples crossing midnight — pure timestamp ordering.
-                listOf(
-                    sample(t = 1_700_000_000_000L, durationSeconds = 1_500),
-                    sample(t = 1_700_086_400_000L, durationSeconds = 2_100),
-                    sample(t = 1_699_913_600_000L, durationSeconds = 1_200),
-                ),
-            )
+    @ParameterizedTest(name = "[{index}] listSamples — {0}")
+    @CsvSource(
+        // description                                          | "ts:dur;ts:dur;..." (insert order)
+        "'single sample',                                       '1000:1500'",
+        "'two samples in chronological order',                  '1000:1500;2000:1800'",
+        "'two samples inserted reverse-chronological',          '2000:1800;1000:1500'",
+        "'three samples crossing midnight',                     '1700000000000:1500;1700086400000:2100;1699913600000:1200'",
+    )
+    fun listSamplesReturnsNewestFirstRegardlessOfInsertOrder(
+        @Suppress("UNUSED_PARAMETER") description: String,
+        encoded: String,
+    ) = runTest {
+        val input = encoded.parseSamples()
+        input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
-        private fun sample(
-            t: Long,
-            durationSeconds: Int,
-        ): RouteSample =
-            RouteSample(
-                timestamp = t,
-                durationSeconds = durationSeconds,
-                staticDurationSeconds = null,
-                distanceMeters = null,
-                originName = "Home",
-                destinationName = "Work",
-            )
+        val expected = input.sortedByDescending { it.timestamp }
+        assertEquals(expected, dao.listSamples().map { it.toDomain() })
     }
 
-    @ParameterizedTest(name = "[{index}] {0} samples")
-    @MethodSource("multiSampleCases")
-    fun listSamplesReturnsNewestFirstRegardlessOfInsertOrder(input: List<RouteSample>) =
-        runTest {
-            input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
+    @ParameterizedTest(name = "[{index}] observeSamples — {0}")
+    @CsvSource(
+        "'single sample',                                       '1000:1500'",
+        "'two samples in chronological order',                  '1000:1500;2000:1800'",
+        "'two samples inserted reverse-chronological',          '2000:1800;1000:1500'",
+        "'three samples crossing midnight',                     '1700000000000:1500;1700086400000:2100;1699913600000:1200'",
+    )
+    fun observeSamplesEmitsCurrentContentsInNewestFirstOrder(
+        @Suppress("UNUSED_PARAMETER") description: String,
+        encoded: String,
+    ) = runTest {
+        val input = encoded.parseSamples()
+        input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
-            val expected = input.sortedByDescending { it.timestamp }
-            val actual = dao.listSamples().map { it.toDomain() }
-            assertEquals(expected, actual)
-        }
-
-    @ParameterizedTest(name = "[{index}] {0} samples")
-    @MethodSource("multiSampleCases")
-    fun observeSamplesEmitsCurrentContentsInNewestFirstOrder(input: List<RouteSample>) =
-        runTest {
-            input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
-
-            val expected = input.sortedByDescending { it.timestamp }
-            val actual = dao.observeSamples().first().map { it.toDomain() }
-            assertEquals(expected, actual)
-        }
+        val expected = input.sortedByDescending { it.timestamp }
+        assertEquals(expected, dao.observeSamples().first().map { it.toDomain() })
+    }
 
     @Test
     fun clearRemovesAllSamples() =
         runTest {
-            dao.insert(RouteSampleEntity.fromDomain(sample(t = 1_000L, durationSeconds = 1_500)))
-            dao.insert(RouteSampleEntity.fromDomain(sample(t = 2_000L, durationSeconds = 1_800)))
+            "1000:1500;2000:1800".parseSamples().forEach {
+                dao.insert(RouteSampleEntity.fromDomain(it))
+            }
 
             dao.clear()
             assertEquals(emptyList(), dao.listSamples().map { it.toDomain() })
@@ -116,12 +97,30 @@ class RouteSampleDaoTest {
             // ORDER BY timestamp DESC, id DESC — second inserted row at the same
             // timestamp must come first, so the user always sees the latest
             // sample first when the worker fires twice in the same millisecond.
-            val first = sample(t = 1_000L, durationSeconds = 1_500)
-            val second = sample(t = 1_000L, durationSeconds = 1_800)
+            val first = sample(timestamp = 1_000L, durationSeconds = 1_500)
+            val second = sample(timestamp = 1_000L, durationSeconds = 1_800)
             dao.insert(RouteSampleEntity.fromDomain(first))
             dao.insert(RouteSampleEntity.fromDomain(second))
 
-            val ordered = dao.listSamples().map { it.toDomain() }
-            assertEquals(listOf(second, first), ordered)
+            assertEquals(listOf(second, first), dao.listSamples().map { it.toDomain() })
         }
+
+    private fun String.parseSamples(): List<RouteSample> =
+        split(';').map { pair ->
+            val (t, d) = pair.split(':')
+            sample(timestamp = t.toLong(), durationSeconds = d.toInt())
+        }
+
+    private fun sample(
+        timestamp: Long,
+        durationSeconds: Int,
+    ): RouteSample =
+        RouteSample(
+            timestamp = timestamp,
+            durationSeconds = durationSeconds,
+            staticDurationSeconds = null,
+            distanceMeters = null,
+            originName = "Home",
+            destinationName = "Work",
+        )
 }

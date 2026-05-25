@@ -8,7 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 
 class ConfigRepositoryTest {
@@ -20,46 +20,48 @@ class ConfigRepositoryTest {
         configRepository = ConfigRepository(context)
     }
 
-    companion object {
-        @JvmStatic
-        @Suppress("unused")
-        fun roundTripCases(): List<AppConfig> =
-            listOf(
-                // Full config — every nullable populated.
-                AppConfig(
-                    homeLocation = Location(37.7749, -122.4194, "San Francisco"),
-                    workLocation = Location(37.3382, -122.0838, "Mountain View"),
-                    geofenceRadiusMeters = 200f,
-                    checkIntervalMinutes = 30,
-                    isMonitoringEnabled = true,
-                    telegramChatId = "123456789",
-                    alertThresholdMinutes = 25,
-                    lastAlertAtEpochMillis = 1_700_000_000_000L,
-                    alertCooldownMinutes = 45,
-                ),
-                // Defaults only — round-trip the empty-but-default shape.
-                AppConfig(),
-                // Partial — locations set, no chat ID, monitoring off.
-                AppConfig(
-                    homeLocation = Location(32.0, 34.0, "Home"),
-                    workLocation = Location(32.1, 34.1, "Work"),
-                    isMonitoringEnabled = false,
-                ),
-                // Cooldown bookkeeping populated without locations.
-                AppConfig(
-                    lastAlertAtEpochMillis = 1_700_000_500_000L,
-                    alertCooldownMinutes = 60,
-                ),
+    @ParameterizedTest(name = "[{index}] hasHome={1} hasWork={5} chat={9} monitoring={8}")
+    @CsvSource(
+        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh | lastAlert     | cooldown
+        // Full — every nullable populated.
+        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 200,   30,        true,        '123456789',   25,    1700000000000,  45",
+        // Defaults only — every nullable null, primitives at AppConfig defaults.
+        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,                ,  30",
+        // Partial — locations set, no chat ID, monitoring off.
+        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    100,   15,        false,                 ,    30,                ,  30",
+        // Cooldown bookkeeping populated without locations.
+        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,    1700000500000,  60",
+    )
+    fun updateThenObserveYieldsTheSameConfig(
+        homeLat: Double?,
+        homeLon: Double?,
+        homeName: String?,
+        workLat: Double?,
+        workLon: Double?,
+        workName: String?,
+        geofenceRadiusMeters: Float,
+        checkIntervalMinutes: Int,
+        isMonitoringEnabled: Boolean,
+        telegramChatId: String?,
+        alertThresholdMinutes: Int,
+        lastAlertAtEpochMillis: Long?,
+        alertCooldownMinutes: Int,
+    ) = runBlocking {
+        val config =
+            AppConfig(
+                homeLocation = locationOrNull(homeLat, homeLon, homeName),
+                workLocation = locationOrNull(workLat, workLon, workName),
+                geofenceRadiusMeters = geofenceRadiusMeters,
+                checkIntervalMinutes = checkIntervalMinutes,
+                isMonitoringEnabled = isMonitoringEnabled,
+                telegramChatId = telegramChatId,
+                alertThresholdMinutes = alertThresholdMinutes,
+                lastAlertAtEpochMillis = lastAlertAtEpochMillis,
+                alertCooldownMinutes = alertCooldownMinutes,
             )
+        configRepository.updateConfig(config)
+        assertEquals(config, configRepository.configFlow.first())
     }
-
-    @ParameterizedTest(name = "[{index}] {0}")
-    @MethodSource("roundTripCases")
-    fun updateThenObserveYieldsTheSameConfig(config: AppConfig) =
-        runBlocking {
-            configRepository.updateConfig(config)
-            assertEquals(config, configRepository.configFlow.first())
-        }
 
     @Test
     fun freshDataStoreEmitsDefaultConfigBeforeAnyUpdate() =
@@ -68,4 +70,13 @@ class ConfigRepositoryTest {
             configRepository.updateConfig(AppConfig())
             assertEquals(AppConfig(), configRepository.configFlow.first())
         }
+
+    private fun locationOrNull(
+        lat: Double?,
+        lon: Double?,
+        name: String?,
+    ): Location? {
+        if (lat == null || lon == null || name.isNullOrBlank()) return null
+        return Location(latitude = lat, longitude = lon, name = name)
+    }
 }

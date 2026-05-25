@@ -5,7 +5,7 @@ import com.swayway.domain.Secrets
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -20,30 +20,25 @@ class SecretRepositoryTest {
         secretRepository.saveSecrets(Secrets(null, null))
     }
 
-    companion object {
-        @JvmStatic
-        @Suppress("unused")
-        fun roundTripCases(): List<Secrets> =
-            listOf(
-                // Both keys populated — the canonical happy path.
-                Secrets(
-                    googleRoutesApiKey = "test_google_key_with_some_length_AIzaSy123456",
-                    telegramBotToken = "1234567890:ABCdefGhIJKlMnOpQrStUvWxYz",
-                ),
-                // Only Google key.
-                Secrets(googleRoutesApiKey = "google_only_key", telegramBotToken = null),
-                // Only Telegram token.
-                Secrets(googleRoutesApiKey = null, telegramBotToken = "telegram_only_token"),
-            )
-    }
-
-    @ParameterizedTest(name = "[{index}] {0}")
-    @MethodSource("roundTripCases")
-    fun saveThenGetReturnsTheSameSecrets(secrets: Secrets) {
+    @ParameterizedTest(name = "[{index}] google={0} telegram={1}")
+    @CsvSource(
+        // googleRoutesApiKey                    | telegramBotToken
+        // Both keys populated — canonical happy path.
+        "'test_google_key_AIzaSy123456',          '1234567890:ABCdefGhIJKlMnOp'",
+        // Only Google key.
+        "'google_only_key',                                                    ",
+        // Only Telegram token.
+        "                                  ,      'telegram_only_token'",
+    )
+    fun saveThenGetReturnsTheSameSecrets(
+        googleKey: String?,
+        telegramToken: String?,
+    ) {
+        val secrets = Secrets(googleRoutesApiKey = googleKey, telegramBotToken = telegramToken)
         secretRepository.saveSecrets(secrets)
         val retrieved = secretRepository.getSecrets()
-        assertEquals(secrets.googleRoutesApiKey, retrieved.googleRoutesApiKey)
-        assertEquals(secrets.telegramBotToken, retrieved.telegramBotToken)
+        assertEquals(googleKey, retrieved.googleRoutesApiKey)
+        assertEquals(telegramToken, retrieved.telegramBotToken)
     }
 
     @Test

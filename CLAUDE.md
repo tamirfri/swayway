@@ -129,6 +129,19 @@ There is no SwayWay public API.
   - Silent route logs fail → keep route checks and real notifications working.
   - Pinning a real alert fails → keep the delivered alert, record the pin failure locally.
 
+## External app handoffs
+
+SwayWay launches and accepts text from external Android apps without using any additional Google API key — pure intent-based UX, BYOK posture preserved.
+
+- **Pick on Google Maps** (location setup): `LocationSection` in `ConfigScreen` launches `Intent.ACTION_VIEW` with a `geo:` URI through `Intent.createChooser`, so Maps / Waze / OsmAnd are all valid targets. The user long-presses to drop a pin and taps Share.
+- **Receive shared locations**: `MainActivity` declares `ACTION_SEND` text/plain in its intent-filter and uses `launchMode="singleTop"` + `onNewIntent` so a share into an already-running SwayWay reuses the activity. Shared text is forwarded to `AppViewModel.receiveSharedText`.
+- **Pure parsing** lives in `:common` ([GoogleMapsLink.kt](common/src/main/kotlin/com/swayway/domain/GoogleMapsLink.kt)). Recognizes the four shapes Maps emits: bare `lat, lon`, long URL with `@lat,lon`, query-param URL (`?q=`/`?ll=`/`?query=`), and `geo:` URI. Range-validated.
+- **Short-link expansion** (`maps.app.goo.gl`, `goo.gl/maps`) needs an HTTP follow. The seam is a `fun interface ShortLinkExpander` in `:common`; the OkHttp-backed implementation [OkHttpShortLinkExpander](common/src/main/kotlin/com/swayway/domain/OkHttpShortLinkExpander.kt) does a HEAD with redirects enabled and reads `response.request.url`. No new API key.
+- **Manifest queries**: `<queries>` declares `com.google.android.apps.maps` + `geo:` so package visibility works on Android 11+.
+- **Fallback** for users who already know coordinates: the lat/lon `OutlinedTextField`s in `LocationSection` are still there — manual paste handles the cases share-back can't.
+
+Future external handoffs (the brief mentions Maps/Waze for the alert-firing path, route-research export already uses `ACTION_SEND` for JSONL) follow the same pattern: chooser intents out, parseable text in, no API key.
+
 ## Background worker lifecycle (target behavior)
 
 `CommuteWorker.doWork()` should:
@@ -279,7 +292,7 @@ Pre-commit's YAML parser sees `:` at the start of a flow-sequence element as sta
 - `compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`, Java 11, Kotlin 2.2.10.
 - Versions are centralized in [gradle/libs.versions.toml](gradle/libs.versions.toml); add new deps there, not inline.
 - Domain data classes are `@Serializable` (kotlinx.serialization). DataStore stores them as JSON strings; Room stores via an entity adapter (`RouteSampleEntity.fromDomain`/`toDomain`).
-- Both modules use **JUnit 5** with `kotlin.test` assertions and `@ParameterizedTest` for table-driven cases. `:common` runs on the JUnit Platform via Gradle's built-in support; `:app` instrumented tests run via `de.mannodermaus.android-junit5` with `testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"`. Prefer `@CsvSource` for scalar cases; use `@MethodSource` when cases need richer objects (e.g. `RouteSample` instances). Don't add new JUnit 4 infrastructure.
+- Both modules use **JUnit 5** with `kotlin.test` assertions and `@ParameterizedTest` for table-driven cases. `:common` runs on the JUnit Platform via Gradle's built-in support; `:app` instrumented tests run via `de.mannodermaus.android-junit5` with `testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"`. Use the narrowest parameter source that fits, in this order: `@EnumSource` for enum cases, `@ValueSource` for one scalar, then `@CsvSource` for multiple scalar values. Don't use `@MethodSource`; build richer objects inside the test from scalar inputs instead. Don't add new JUnit 4 infrastructure.
 - Prefer `common/` JVM tests over instrumented tests when the logic can move into `common/` — that's the whole reason the module split exists.
 - Use Kotlin idioms: concrete classes, data classes, sealed interfaces, enums. Add interfaces only at real substitution boundaries. Keep visibility narrow with `private`/`internal`.
 - Use explicit result/error values for expected failures; keep API keys and bot tokens out of `toString`, equality-sensitive logs, and crash details.
