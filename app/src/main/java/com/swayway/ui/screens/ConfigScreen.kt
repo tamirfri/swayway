@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
@@ -27,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,8 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +56,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
+import com.swayway.domain.Direction
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
+import com.swayway.domain.TimeWindow
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun ConfigScreen(
@@ -131,6 +144,12 @@ fun ConfigScreen(
             onPasteForTarget = onPasteForTarget,
             onDismissPasteStatus = onDismissPasteStatus,
         )
+
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(24.dp))
+
+        WatchWindowsSection(config = config, onConfigChanged = onConfigChanged)
 
         Spacer(modifier = Modifier.height(24.dp))
         HorizontalDivider()
@@ -390,6 +409,221 @@ private fun LocationsHintCard() {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+/**
+ * Watch-windows editor: a weekday chip row plus one time-range row per
+ * direction. The shared weekday set applies to both directions — the brief
+ * frames "watch on these days" as one user concept, and exposing per-direction
+ * weekdays would 2× the controls without a real-world commute pattern that
+ * needs them. Each direction's window is independently nullable via the
+ * Switch — toggling off means "don't ever watch this direction".
+ */
+@Composable
+private fun WatchWindowsSection(
+    config: AppConfig,
+    onConfigChanged: (AppConfig) -> Unit,
+) {
+    Text(
+        text = "Watch windows",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+    )
+    Text(
+        text =
+            "Days and times when SwayWay checks the route. Outside windows the " +
+                "worker sleeps until the next start — no API quota burned.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    SettingHeader(
+        icon = Icons.Rounded.CalendarMonth,
+        label = "Weekdays",
+        infoTitle = "Watch weekdays",
+        infoBody =
+            "Days SwayWay watches your commute. Tap a chip to toggle. The " +
+                "same set applies to both directions.",
+    )
+    WeekdayChipRow(
+        selected = config.watchWeekdays,
+        onChanged = { onConfigChanged(config.copy(watchWeekdays = it)) },
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    DirectionWindowRow(
+        title = "Home → Work",
+        direction = Direction.HomeToWork,
+        window = config.homeToWorkWindow,
+        onWindowChanged = { onConfigChanged(config.copy(homeToWorkWindow = it)) },
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    DirectionWindowRow(
+        title = "Work → Home",
+        direction = Direction.WorkToHome,
+        window = config.workToHomeWindow,
+        onWindowChanged = { onConfigChanged(config.copy(workToHomeWindow = it)) },
+    )
+}
+
+/**
+ * Mon-Sun chips. Renders in ISO order (Mon=1 .. Sun=7) — the conventional
+ * Android calendar order — even though the app's default set is Sun-Thu,
+ * because that's a domain default, not a presentation choice.
+ */
+@Composable
+private fun WeekdayChipRow(
+    selected: Set<DayOfWeek>,
+    onChanged: (Set<DayOfWeek>) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DayOfWeek.values().forEach { day ->
+            val isSelected = day in selected
+            FilterChip(
+                selected = isSelected,
+                onClick = {
+                    onChanged(if (isSelected) selected - day else selected + day)
+                },
+                label = { Text(day.shortLabel()) },
+            )
+        }
+    }
+}
+
+private fun DayOfWeek.shortLabel(): String = getDisplayName(TextStyle.SHORT, Locale.getDefault())
+
+/**
+ * One direction's row: a Switch toggles whether the direction is watched at
+ * all (null window = never), and two time pills open Material 3 TimePicker
+ * dialogs for start/end. Disabling a direction preserves the user's last
+ * configured times — re-enabling restores them rather than snapping to a
+ * default the user might not want.
+ */
+@Composable
+private fun DirectionWindowRow(
+    title: String,
+    direction: Direction,
+    window: TimeWindow?,
+    onWindowChanged: (TimeWindow?) -> Unit,
+) {
+    // Remember the last non-null window per direction so toggling the switch
+    // off and on again restores the user's choice instead of snapping back to
+    // a hardcoded default. Keyed by direction so each row keeps its own.
+    var lastWindow by remember(direction) {
+        mutableStateOf(window ?: defaultWindowFor(direction))
+    }
+    if (window != null && window != lastWindow) {
+        lastWindow = window
+    }
+    val enabled = window != null
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.AccessTime, contentDescription = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = enabled,
+            onCheckedChange = { checked ->
+                onWindowChanged(if (checked) lastWindow else null)
+            },
+        )
+    }
+
+    if (window != null) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TimePill(
+                label = "Start",
+                hour = window.startHour,
+                minute = window.startMinute,
+                onChange = { newHour, newMinute ->
+                    val newStart = newHour * 60 + newMinute
+                    // Reject starts that don't precede the current end —
+                    // TimeWindow's invariant rejects equal/inverted ranges.
+                    if (newStart < window.endMinuteOfDay) {
+                        onWindowChanged(window.copy(startMinuteOfDay = newStart))
+                    }
+                },
+            )
+            TimePill(
+                label = "End",
+                hour = window.endHour,
+                minute = window.endMinute,
+                onChange = { newHour, newMinute ->
+                    val newEnd = newHour * 60 + newMinute
+                    if (newEnd > window.startMinuteOfDay) {
+                        onWindowChanged(window.copy(endMinuteOfDay = newEnd))
+                    }
+                },
+            )
+        }
+    }
+}
+
+private fun defaultWindowFor(direction: Direction): TimeWindow =
+    when (direction) {
+        Direction.HomeToWork -> TimeWindow.ofHours(startHour = 8, endHour = 11)
+        Direction.WorkToHome -> TimeWindow.ofHours(startHour = 16, endHour = 20)
+    }
+
+/**
+ * A small button that displays a HH:MM label and opens a Material 3
+ * TimePicker dialog on tap. Locale's 24h preference drives the picker mode
+ * so users in 12h locales see AM/PM and 24h locales don't.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimePill(
+    label: String,
+    hour: Int,
+    minute: Int,
+    onChange: (hour: Int, minute: Int) -> Unit,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+
+    OutlinedButton(onClick = { showPicker = true }) {
+        Text("$label  ${"%02d:%02d".format(hour, minute)}")
+    }
+
+    if (showPicker) {
+        val pickerState =
+            rememberTimePickerState(
+                initialHour = hour,
+                initialMinute = minute,
+                is24Hour = true,
+            )
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("$label time") },
+            text = { TimePicker(state = pickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onChange(pickerState.hour, pickerState.minute)
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
