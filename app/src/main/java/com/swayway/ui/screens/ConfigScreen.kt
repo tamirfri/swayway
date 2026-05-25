@@ -235,12 +235,12 @@ private fun AdvancedSection(
 
     SettingHeader(
         icon = Icons.Rounded.Timer,
-        label = "Check Interval: ${config.checkIntervalMinutes} min",
-        infoTitle = "Check interval",
+        label = "Upper Check Interval: ${config.checkIntervalMinutes} min",
+        infoTitle = "Upper check interval",
         infoBody =
-            "How often the worker re-checks the route in the absence of traffic " +
-                "data. The adaptive sampler can shorten this when traffic is close " +
-                "to the threshold; this is the upper bound.",
+            "Maximum time between two route checks. The adaptive sampler can " +
+                "shorten this when traffic is close to the threshold, but never " +
+                "extend it past this value.",
     )
     Slider(
         value = config.checkIntervalMinutes.toFloat(),
@@ -379,9 +379,9 @@ private fun SettingHeader(
 }
 
 /**
- * One-time-shown hint card for the whole Locations group. Replaces the old
- * per-section duplicate. Three independent paths — bullet markers (not
- * numbers) signal "pick whichever fits", not sequential steps.
+ * One-time-shown hint card for the whole Locations group. Two primary
+ * options ((1) Maps + (2) Paste) match the compact-row CTAs below; manual
+ * entry is the implicit fallback offered by the Name/Lat/Lon fields.
  */
 @Composable
 private fun LocationsHintCard() {
@@ -394,19 +394,18 @@ private fun LocationsHintCard() {
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "Setting a location — three options:",
+                text = "Setting a location — two options:",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text =
-                    "• Open Google Maps in a section, long-press to drop a pin, " +
-                        "tap Share, pick SwayWay (auto-fills whichever section the " +
-                        "card asks about).\n" +
-                        "• Paste a Maps share link or coordinate pair into a " +
-                        "section's Paste field — that section fills in.\n" +
-                        "• Type Name + Latitude + Longitude manually into a section.",
+                    "1. Tap Maps¹ — long-press to drop a pin, tap Share, pick " +
+                        "SwayWay. The card that pops up applies the location to " +
+                        "Home or Work.\n" +
+                        "2. Paste a Maps link or \"lat, lon\" pair into the field² — " +
+                        "this section fills in.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -701,42 +700,48 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedButton(
-            onClick = ::openInMaps,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.Map, contentDescription = null)
+        // (1) Maps button + (2) Paste field share one row to keep the section
+        // compact. Numbering matches LocationsHintCard above. 2:1 weight
+        // favors the paste field because it's typing-driven (long Maps URLs),
+        // while the button only needs to show "(1) Maps". verticalAlignment=
+        // Bottom aligns the button with the bottom of the OutlinedTextField
+        // (taller because of its label slot).
+        Row(verticalAlignment = Alignment.Bottom) {
+            OutlinedButton(
+                onClick = ::openInMaps,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.Map, contentDescription = null)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Maps¹")
+            }
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Open Google Maps")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Paste path: typed target → auto-applies to this section's slot on
-        // success, surfaces a per-section Failure inline on parse error.
-        // No global card, no Home/Work picker — the user already told us
-        // which slot they meant by pasting here.
-        OutlinedTextField(
-            value = pasteText,
-            onValueChange = { pasteText = it },
-            label = { Text("Paste Maps link or coordinates") },
-            placeholder = { Text("e.g. 32.0853, 34.7818") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            enabled = pasteStatus !is PasteStatus.InFlight,
-            trailingIcon = {
-                if (pasteText.isNotBlank() && pasteStatus !is PasteStatus.InFlight) {
-                    TextButton(
-                        onClick = {
-                            onPasteForTarget(pasteText, target)
-                            pasteText = ""
-                        },
-                    ) {
-                        Text("Resolve")
+            // Paste path: typed target → auto-applies to this section's slot
+            // on success, surfaces a per-section Failure inline on parse
+            // error. No global card, no Home/Work picker — the user already
+            // told us which slot they meant by pasting here.
+            OutlinedTextField(
+                value = pasteText,
+                onValueChange = { pasteText = it },
+                label = { Text("Paste Maps link²") },
+                placeholder = { Text("e.g. 32.0853, 34.7818") },
+                modifier = Modifier.weight(2f),
+                singleLine = true,
+                enabled = pasteStatus !is PasteStatus.InFlight,
+                trailingIcon = {
+                    if (pasteText.isNotBlank() && pasteStatus !is PasteStatus.InFlight) {
+                        TextButton(
+                            onClick = {
+                                onPasteForTarget(pasteText, target)
+                                pasteText = ""
+                            },
+                        ) {
+                            Text("Resolve")
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
 
         PasteStatusLine(
             status = pasteStatus,
