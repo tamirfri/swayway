@@ -1,9 +1,6 @@
 package com.swayway.ui.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
@@ -20,14 +17,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.ui.NavDisplay
 import com.swayway.ui.screens.ConfigScreen
 import com.swayway.ui.screens.DashboardScreen
 import com.swayway.ui.screens.HistoryScreen
@@ -48,13 +44,13 @@ fun SwayWayNavHost(
     val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
+    val stateHolder = rememberSaveableStateHolder()
 
     var routeHasUnsavedChanges by remember { mutableStateOf(false) }
     var pendingNavigation by remember { mutableStateOf<Route?>(null) }
 
     fun navigateNow(route: Route) {
-        backStack.clear()
-        backStack.add(route)
+        replaceTopLevelRoute(backStack, route)
     }
 
     fun navigateTo(route: Route) {
@@ -120,88 +116,63 @@ fun SwayWayNavHost(
             )
         },
     ) {
-        NavDisplay(
-            backStack = backStack,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = { noScreenTransition() },
-            popTransitionSpec = { noScreenTransition() },
-            predictivePopTransitionSpec = { noScreenTransition() },
-            entryProvider = { key ->
-                when (key) {
+        stateHolder.SaveableStateProvider(currentKey) {
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+                when (currentKey) {
                     is Route.Dashboard -> {
-                        androidx.navigation3.runtime.NavEntry(
-                            key = key,
-                            content = {
-                                DashboardScreen(
-                                    config = config,
-                                    secrets = secrets,
-                                    history = history,
-                                    onMonitoringToggled = {
-                                        viewModel.updateConfig(
-                                            config.copy(
-                                                isMonitoringEnabled = it,
-                                            ),
-                                        )
-                                    },
-                                    onOpenKeys = openKeys,
-                                    onOpenRoute = openRoute,
+                        DashboardScreen(
+                            config = config,
+                            secrets = secrets,
+                            history = history,
+                            onMonitoringToggled = {
+                                viewModel.updateConfig(
+                                    config.copy(
+                                        isMonitoringEnabled = it,
+                                    ),
                                 )
                             },
+                            onOpenKeys = openKeys,
+                            onOpenRoute = openRoute,
                         )
                     }
 
                     is Route.Config -> {
-                        androidx.navigation3.runtime.NavEntry(
-                            key = key,
-                            content = {
-                                ConfigScreen(
-                                    config = config,
-                                    pendingLocation = pendingLocation,
-                                    pasteStatus = pasteStatus,
-                                    testStatus = testStatus,
-                                    onConfigChanged = { viewModel.updateConfig(it) },
-                                    onUnsavedChangesChanged = { routeHasUnsavedChanges = it },
-                                    onDismissPendingLocation = { viewModel.dismissPendingLocation() },
-                                    onPasteForTarget = { text, target ->
-                                        viewModel.receivePastedTextFor(text, target)
-                                    },
-                                    onDismissPasteStatus = { viewModel.dismissPasteStatus() },
-                                    onRunDirectionTest = { direction, draftConfig ->
-                                        viewModel.runDirectionTest(direction, draftConfig)
-                                    },
-                                    onDismissTestStatus = { viewModel.dismissTestStatus(it) },
-                                )
+                        ConfigScreen(
+                            config = config,
+                            pendingLocation = pendingLocation,
+                            pasteStatus = pasteStatus,
+                            testStatus = testStatus,
+                            onConfigChanged = { viewModel.updateConfig(it) },
+                            onUnsavedChangesChanged = { routeHasUnsavedChanges = it },
+                            onDismissPendingLocation = { viewModel.dismissPendingLocation() },
+                            onPasteForTarget = { text, target ->
+                                viewModel.receivePastedTextFor(text, target)
                             },
+                            onDismissPasteStatus = { viewModel.dismissPasteStatus() },
+                            onRunDirectionTest = { direction, draftConfig ->
+                                viewModel.runDirectionTest(direction, draftConfig)
+                            },
+                            onDismissTestStatus = { viewModel.dismissTestStatus(it) },
                         )
                     }
 
                     is Route.History -> {
-                        androidx.navigation3.runtime.NavEntry(
-                            key = key,
-                            content = {
-                                HistoryScreen(
-                                    history = history,
-                                    onExportRequested = { viewModel.exportHistory(context) },
-                                )
-                            },
+                        HistoryScreen(
+                            history = history,
+                            onExportRequested = { viewModel.exportHistory(context) },
                         )
                     }
 
                     is Route.Settings -> {
-                        androidx.navigation3.runtime.NavEntry(
-                            key = key,
-                            content = {
-                                SettingsScreen(
-                                    currentSecrets = secrets,
-                                    telegramChatId = config.telegramChatId,
-                                    chatIdDiscovery = chatIdDiscovery,
-                                    onTelegramChatIdChanged = {
-                                        viewModel.updateConfig(config.copy(telegramChatId = it))
-                                    },
-                                    onSecretsSaved = { viewModel.saveSecrets(it) },
-                                    onDiscoverChatId = { viewModel.discoverChatId() },
-                                )
+                        SettingsScreen(
+                            currentSecrets = secrets,
+                            telegramChatId = config.telegramChatId,
+                            chatIdDiscovery = chatIdDiscovery,
+                            onTelegramChatIdChanged = {
+                                viewModel.updateConfig(config.copy(telegramChatId = it))
                             },
+                            onSecretsSaved = { viewModel.saveSecrets(it) },
+                            onDiscoverChatId = { viewModel.discoverChatId() },
                         )
                     }
 
@@ -209,8 +180,8 @@ fun SwayWayNavHost(
                         throw IllegalStateException("Unknown key")
                     }
                 }
-            },
-        )
+            }
+        }
     }
 
     pendingNavigation?.let { route ->
@@ -238,8 +209,17 @@ fun SwayWayNavHost(
     }
 }
 
-private fun noScreenTransition(): ContentTransform =
-    ContentTransform(
-        targetContentEnter = EnterTransition.None,
-        initialContentExit = ExitTransition.None,
-    )
+internal fun replaceTopLevelRoute(
+    backStack: MutableList<NavKey>,
+    route: Route,
+) {
+    while (backStack.size > 1) {
+        backStack.removeAt(backStack.lastIndex)
+    }
+
+    if (backStack.isEmpty()) {
+        backStack.add(route)
+    } else {
+        backStack[0] = route
+    }
+}

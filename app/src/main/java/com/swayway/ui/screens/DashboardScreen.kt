@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -52,8 +53,8 @@ fun DashboardScreen(
     onOpenKeys: () -> Unit,
     onOpenRoute: () -> Unit,
 ) {
-    val lastSample = history.samples.maxByOrNull { it.timestamp }
-    val missingItems = config.missingSetupRequirements(secrets)
+    val lastSample = remember(history) { history.samples.maxByOrNull { it.timestamp } }
+    val missingItems = remember(config, secrets) { config.missingSetupRequirements(secrets) }
     val isReady = missingItems.isEmpty()
     val canToggleMonitoring = isReady || config.isMonitoringEnabled
 

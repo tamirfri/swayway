@@ -1337,14 +1337,19 @@ private fun LocationMapPreview(
     if (location == null) return
     if (location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return
 
-    val mapImage by produceState<MapPreviewImage>(initialValue = MapPreviewImage.Loading, key1 = location) {
-        value =
-            withContext(Dispatchers.IO) {
-                location
-                    .renderMapPreviewImage()
-                    ?.let(MapPreviewImage::Loaded)
-                    ?: MapPreviewImage.Unavailable
-            }
+    val cachedMapImage = remember(location) { MapPreviewCache.get(location) }
+    val mapImage by produceState<MapPreviewImage>(initialValue = cachedMapImage ?: MapPreviewImage.Loading, key1 = location) {
+        if (cachedMapImage == null) {
+            val rendered =
+                withContext(Dispatchers.IO) {
+                    location
+                        .renderMapPreviewImage()
+                        ?.let(MapPreviewImage::Loaded)
+                        ?: MapPreviewImage.Unavailable
+                }
+            MapPreviewCache.put(location, rendered)
+            value = rendered
+        }
     }
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -1422,6 +1427,26 @@ private sealed interface MapPreviewImage {
     data class Loaded(
         val bitmap: ImageBitmap,
     ) : MapPreviewImage
+}
+
+private object MapPreviewCache {
+    private const val MAX_IMAGES = 8
+
+    private val images =
+        object : LinkedHashMap<Location, MapPreviewImage>(MAX_IMAGES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Location, MapPreviewImage>?): Boolean = size > MAX_IMAGES
+        }
+
+    @Synchronized
+    fun get(location: Location): MapPreviewImage? = images[location]
+
+    @Synchronized
+    fun put(
+        location: Location,
+        image: MapPreviewImage,
+    ) {
+        images[location] = image
+    }
 }
 
 // suspend so the loop is cooperatively cancellable: every tile fetch is

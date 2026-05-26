@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,12 +45,12 @@ fun HistoryScreen(
     history: History,
     onExportRequested: () -> Unit,
 ) {
-    val days = history.summaries()
+    val days = remember(history) { history.summaries() }
     // Read locale through LocalLocale so a system-locale change recomposes the
     // formatter rather than baking in stale defaults (Compose's
     // NonObservableLocale rule).
     val locale = LocalLocale.current.platformLocale
-    val timeFormat = SimpleDateFormat("HH:mm", locale)
+    val timeFormat = remember(locale) { SimpleDateFormat("HH:mm", locale) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
