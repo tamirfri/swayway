@@ -421,15 +421,18 @@ private fun AdvancedSection(
 }
 
 /**
- * Two device-level switches the worker depends on to run reliably while
+ * Device-level switches the worker depends on to run reliably while
  * SwayWay isn't in the foreground:
  *
- * 1. **Background location** ("Allow all the time"): without it,
- *    FusedLocationProviderClient returns null in the worker and we can't
- *    gate route checks on activation radius — the worker still works but
- *    fires Routes calls regardless of where the user is, wasting quota.
+ * 1. **Precise location**: without it, the activation-radius gate can reject
+ *    valid checks because approximate fixes may point outside the 2-5km
+ *    radius even when the phone is at the configured place.
  *
- * 2. **Battery optimization opt-out**: without it, Doze and app-standby
+ * 2. **Background location** ("Allow all the time"): without it,
+ *    FusedLocationProviderClient returns null in the worker and we can't
+ *    gate route checks on activation radius.
+ *
+ * 3. **Battery optimization opt-out**: without it, Doze and app-standby
  *    can defer "check in 15 min" requests to the next maintenance window,
  *    making the cadence unpredictable.
  *
@@ -468,7 +471,7 @@ private fun BackgroundAccessRows() {
         fontWeight = FontWeight.SemiBold,
         color =
             if (backgroundReady) {
-                Color(0xFF1B5E20)
+                MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.error
             },
@@ -533,7 +536,7 @@ private fun BackgroundAccessRow(
             contentDescription = null,
             tint =
                 if (granted) {
-                    Color(0xFF1B5E20)
+                    MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.error
                 },

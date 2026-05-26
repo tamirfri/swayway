@@ -10,7 +10,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 
 /**
- * Pure-ish read helpers + Settings-deep-link launchers for the two grants
+ * Pure-ish read helpers + Settings-deep-link launchers for the grants
  * the worker needs to run reliably while the app isn't visible:
  *
  * - **Background location**: ACCESS_BACKGROUND_LOCATION. Must be granted
