@@ -2,6 +2,7 @@ package com.swayway.ui.navigation
 
 import androidx.navigation3.runtime.NavKey
 import org.junit.jupiter.api.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
@@ -26,6 +27,22 @@ class NavHostTest {
         replaceTopLevelRoute(backStack, Route.History)
 
         assertEquals(listOf(Route.History), backStack.toList())
+    }
+
+    @Test
+    fun routeSaveableStateKeyReturnsBundleSafeStrings() {
+        val keys =
+            listOf(
+                Route.Dashboard,
+                Route.Config,
+                Route.History,
+                Route.Settings,
+            ).map(::routeSaveableStateKey)
+
+        assertEquals(keys.distinct(), keys)
+        keys.forEach { key ->
+            assertContains(listOf("dashboard", "route", "history", "keys"), key)
+        }
     }
 }
 

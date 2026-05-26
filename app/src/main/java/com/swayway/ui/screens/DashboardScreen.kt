@@ -43,6 +43,7 @@ import com.swayway.domain.RouteSample
 import com.swayway.domain.Secrets
 import com.swayway.domain.SetupRequirement
 import com.swayway.domain.missingSetupRequirements
+import com.swayway.ui.routeEmojiLabel
 
 @Composable
 fun DashboardScreen(
@@ -172,11 +173,7 @@ fun DashboardScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "From: ${lastSample.originName}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "To: ${lastSample.destinationName}",
+                        text = lastSample.routeEmojiLabel(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {

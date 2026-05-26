@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Card
@@ -36,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.swayway.domain.History
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
+import com.swayway.ui.routeEmojiLabel
 import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -99,11 +97,11 @@ fun HistoryScreen(
                     day.intervals.forEach { interval ->
                         item {
                             Text(
-                                text = interval.label,
+                                text = interval.samples.firstOrNull()?.routeEmojiLabel() ?: interval.label,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                             )
                         }
                         items(interval.samples) { sample ->
@@ -157,92 +155,65 @@ fun SampleItem(
         Row(
             modifier =
                 Modifier
-                    .padding(12.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = timeFormat.format(Date(sample.timestamp)),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = sample.durationSeconds.formatDuration(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color =
-                            when {
-                                isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
-                                isSlowest && !isFastest -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
+            Text(
+                text = timeFormat.format(Date(sample.timestamp)),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = sample.durationSeconds.formatDuration(),
+                style = MaterialTheme.typography.titleSmall,
+                color =
+                    when {
+                        isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
+                        isSlowest && !isFastest -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = sample.routeEmojiLabel(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (isFastest) {
+                    HistoryLabel(
+                        text = "FAST",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-
-                if (isFastest || isSlowest || isDelayed || sample.triggerSource == TriggerSource.Test) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (isFastest) {
-                            HistoryLabel(
-                                text = "FASTEST",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        if (isSlowest) {
-                            HistoryLabel(
-                                text = "SLOWEST",
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                        if (isDelayed) {
-                            HistoryLabel(
-                                text = "DELAYED",
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            )
-                        }
-                        if (sample.triggerSource == TriggerSource.Test) {
-                            HistoryLabel(
-                                text = "TEST",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
-                        }
-                    }
+                if (isSlowest) {
+                    HistoryLabel(
+                        text = "SLOW",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Logout,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 4.dp).padding(4.dp),
-                        tint = MaterialTheme.colorScheme.outline,
+                if (isDelayed) {
+                    HistoryLabel(
+                        text = "DELAY",
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
                     )
-                    Text(
-                        text = sample.originName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Login,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 4.dp).padding(4.dp),
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                    Text(
-                        text = sample.destinationName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+                if (sample.triggerSource == TriggerSource.Test) {
+                    HistoryLabel(
+                        text = "TEST",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
@@ -264,7 +235,7 @@ private fun HistoryLabel(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
         )
     }
 }

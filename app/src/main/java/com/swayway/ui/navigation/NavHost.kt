@@ -44,6 +44,7 @@ fun SwayWayNavHost(
     val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
+    val currentStateKey = routeSaveableStateKey(currentKey)
     val stateHolder = rememberSaveableStateHolder()
 
     var routeHasUnsavedChanges by remember { mutableStateOf(false) }
@@ -116,7 +117,7 @@ fun SwayWayNavHost(
             )
         },
     ) {
-        stateHolder.SaveableStateProvider(currentKey) {
+        stateHolder.SaveableStateProvider(currentStateKey) {
             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
                 when (currentKey) {
                     is Route.Dashboard -> {
@@ -223,3 +224,12 @@ internal fun replaceTopLevelRoute(
         backStack[0] = route
     }
 }
+
+internal fun routeSaveableStateKey(key: NavKey): String =
+    when (key) {
+        is Route.Dashboard -> "dashboard"
+        is Route.Config -> "route"
+        is Route.History -> "history"
+        is Route.Settings -> "keys"
+        else -> error("Unknown key")
+    }

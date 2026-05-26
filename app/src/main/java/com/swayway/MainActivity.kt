@@ -17,6 +17,7 @@ import com.swayway.permissions.LocationPermissions
 import com.swayway.security.SecretRepository
 import com.swayway.ui.navigation.Route
 import com.swayway.ui.navigation.SwayWayNavHost
+import com.swayway.ui.screens.CrashReportScreen
 import com.swayway.ui.theme.SwayWayTheme
 import com.swayway.ui.viewmodel.AppViewModel
 
@@ -25,7 +26,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(this)
         enableEdgeToEdge()
+
+        CrashReporter.get(this)?.let { crashReport ->
+            setContent {
+                SwayWayTheme {
+                    CrashReportScreen(
+                        report = crashReport,
+                        onDismiss = {
+                            CrashReporter.clear(this@MainActivity)
+                            recreate()
+                        },
+                    )
+                }
+            }
+            return
+        }
 
         val secretRepository = SecretRepository(this)
         val configRepository = ConfigRepository(this)

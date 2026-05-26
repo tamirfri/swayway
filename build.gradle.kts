@@ -1,8 +1,9 @@
 plugins {
-    alias(libs.plugins.android.application) apply false
+    id("com.android.application") version "9.2.1" apply false
     alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.google.devtools.ksp) apply false
+    id("com.google.devtools.ksp") version "2.3.8" apply false
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization) apply false
+    id("de.mannodermaus.android-junit5") version "1.13.1.0" apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kover)
     alias(libs.plugins.dependency.analysis)
