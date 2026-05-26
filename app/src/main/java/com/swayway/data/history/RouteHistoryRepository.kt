@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-class RouteHistoryRepository(
-    context: Context,
+class RouteHistoryRepository internal constructor(
+    private val dao: RouteSampleDao,
 ) {
-    private val dao = SwayWayDatabase.getInstance(context).routeSampleDao()
+    constructor(context: Context) : this(SwayWayDatabase.getInstance(context).routeSampleDao())
 
     // catch{} keeps a transient SQLite error from cancelling the upstream Flow
     // and stranding the StateFlow at History() forever. We log + emit empty

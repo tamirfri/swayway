@@ -77,4 +77,14 @@ class SetupReadinessTest {
                 .missingSetupRequirements(readySecrets),
         )
     }
+
+    @Test
+    fun duplicateHomeAndWorkCoordinatesAreRejected() {
+        assertEquals(
+            listOf(SetupRequirement.HomeAndWork),
+            readyConfig
+                .copy(workLocation = Location(32.0, 34.0, "Work"))
+                .missingSetupRequirements(readySecrets),
+        )
+    }
 }

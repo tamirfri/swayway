@@ -1,10 +1,20 @@
 package com.swayway.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,18 +59,26 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.swayway.api.google.LatLng
 import com.swayway.domain.ACTIVATION_RADIUS_STEP_METERS
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
@@ -74,25 +94,60 @@ import com.swayway.permissions.BackgroundAccess
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sinh
+import kotlin.math.tan
+import android.graphics.Color as AndroidColor
 
 @Composable
 fun ConfigScreen(
     config: AppConfig,
     pendingLocation: PendingLocation?,
-    pasteStatus: Map<LocationTarget, PasteStatus>,
+    pasteStatus: PasteStatus,
     testStatus: Map<Direction, TestStatus>,
     onConfigChanged: (AppConfig) -> Unit,
-    onApplyPendingLocationTo: (LocationTarget) -> Unit,
+    onUnsavedChangesChanged: (Boolean) -> Unit,
     onDismissPendingLocation: () -> Unit,
     onPasteForTarget: (String, LocationTarget) -> Unit,
-    onDismissPasteStatus: (LocationTarget) -> Unit,
+    onDismissPasteStatus: () -> Unit,
     onRunDirectionTest: (Direction) -> Unit,
     onDismissTestStatus: (Direction) -> Unit,
 ) {
+    var draftConfig by remember(config) { mutableStateOf(config) }
+    val hasUnsavedChanges = draftConfig != config
+
+    fun saveDraft() {
+        onConfigChanged(draftConfig)
+        onUnsavedChangesChanged(false)
+    }
+
+    LaunchedEffect(hasUnsavedChanges) {
+        onUnsavedChangesChanged(hasUnsavedChanges)
+    }
+
+    LaunchedEffect(pasteStatus) {
+        if (pasteStatus is PasteStatus.Success) {
+            draftConfig =
+                draftConfig.withResolvedLocation(
+                    target = pasteStatus.target,
+                    latLng = pasteStatus.latLng,
+                    sharedName = pasteStatus.name,
+                )
+            onDismissPasteStatus()
+        }
+    }
+
     Column(
         modifier =
             Modifier
@@ -111,16 +166,29 @@ fun ConfigScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        SaveSettingsButton(
+            hasUnsavedChanges = hasUnsavedChanges,
+            onSave = ::saveDraft,
+        )
 
-        // Global confirmation card — Sharesheet path only. The user shared a
-        // location from outside the screen (Maps app → Share → SwayWay), so
-        // we don't know whether they meant Home or Work; the card asks.
-        // Paste-into-section bypasses this entirely.
+        // Global confirmation card for Sharesheet input, where the target is
+        // unknown until the user chooses.
         if (pendingLocation != null) {
             Spacer(modifier = Modifier.height(16.dp))
             PendingLocationCard(
                 pending = pendingLocation,
-                onApplyTo = onApplyPendingLocationTo,
+                onApplyTo = { target ->
+                    if (pendingLocation is PendingLocation.Resolved) {
+                        draftConfig =
+                            draftConfig.withResolvedLocation(
+                                target = target,
+                                latLng = pendingLocation.latLng,
+                                sharedName = pendingLocation.name,
+                            )
+                    }
+                    onDismissPendingLocation()
+                },
                 onDismiss = onDismissPendingLocation,
             )
         }
@@ -139,9 +207,9 @@ fun ConfigScreen(
             title = "Home Location",
             icon = Icons.Rounded.Home,
             target = LocationTarget.Home,
-            location = config.homeLocation,
-            pasteStatus = pasteStatus[LocationTarget.Home] ?: PasteStatus.Idle,
-            onLocationChanged = { onConfigChanged(config.copy(homeLocation = it)) },
+            location = draftConfig.homeLocation,
+            pasteStatus = pasteStatus.forTarget(LocationTarget.Home),
+            onLocationChanged = { draftConfig = draftConfig.copy(homeLocation = it) },
             onPasteForTarget = onPasteForTarget,
             onDismissPasteStatus = onDismissPasteStatus,
         )
@@ -154,9 +222,9 @@ fun ConfigScreen(
             title = "Work Location",
             icon = Icons.Rounded.Work,
             target = LocationTarget.Work,
-            location = config.workLocation,
-            pasteStatus = pasteStatus[LocationTarget.Work] ?: PasteStatus.Idle,
-            onLocationChanged = { onConfigChanged(config.copy(workLocation = it)) },
+            location = draftConfig.workLocation,
+            pasteStatus = pasteStatus.forTarget(LocationTarget.Work),
+            onLocationChanged = { draftConfig = draftConfig.copy(workLocation = it) },
             onPasteForTarget = onPasteForTarget,
             onDismissPasteStatus = onDismissPasteStatus,
         )
@@ -165,7 +233,10 @@ fun ConfigScreen(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(24.dp))
 
-        WatchWindowsSection(config = config, onConfigChanged = onConfigChanged)
+        WatchWindowsSection(
+            config = draftConfig,
+            onConfigChanged = { draftConfig = it },
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
         HorizontalDivider()
@@ -181,7 +252,7 @@ fun ConfigScreen(
 
         SettingHeader(
             icon = Icons.Rounded.Timer,
-            label = "Commute Duration Target: ${config.alertThresholdMinutes} min",
+            label = "Commute Duration Target: ${draftConfig.alertThresholdMinutes} min",
             infoTitle = "Commute duration target",
             infoBody =
                 "When the live commute duration is at or below this target, the " +
@@ -191,8 +262,8 @@ fun ConfigScreen(
                     "complete without buzzing the phone again.",
         )
         Slider(
-            value = config.alertThresholdMinutes.toFloat(),
-            onValueChange = { onConfigChanged(config.copy(alertThresholdMinutes = it.toInt())) },
+            value = draftConfig.alertThresholdMinutes.toFloat(),
+            onValueChange = { draftConfig = draftConfig.copy(alertThresholdMinutes = it.toInt()) },
             valueRange = 1f..40f,
             steps = 39,
         )
@@ -204,12 +275,36 @@ fun ConfigScreen(
         // Advanced section — collapsed by default. Houses everything most
         // users won't need to touch on first setup.
         AdvancedSection(
-            config = config,
+            config = draftConfig,
             testStatus = testStatus,
-            onConfigChanged = onConfigChanged,
+            onConfigChanged = { draftConfig = it },
             onRunDirectionTest = onRunDirectionTest,
             onDismissTestStatus = onDismissTestStatus,
         )
+
+        Spacer(modifier = Modifier.height(24.dp))
+        SaveSettingsButton(
+            hasUnsavedChanges = hasUnsavedChanges,
+            onSave = ::saveDraft,
+        )
+    }
+}
+
+@Composable
+private fun SaveSettingsButton(
+    hasUnsavedChanges: Boolean,
+    onSave: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Button(
+            onClick = onSave,
+            enabled = hasUnsavedChanges,
+        ) {
+            Text(if (hasUnsavedChanges) "Save settings" else "Settings saved")
+        }
     }
 }
 
@@ -245,7 +340,7 @@ private fun AdvancedSection(
         )
     SettingHeader(
         icon = Icons.Rounded.Map,
-        label = "Activation Radius: ${String.format(Locale.US, "%.1f", activationRadiusMeters / 1000f)} km",
+        label = "Activation Radius: ${activationRadiusMeters.roundToInt().formatDistance()}",
         infoTitle = "Activation radius",
         infoBody =
             "Maximum distance from a direction's origin (Home for Home→Work, " +
@@ -516,7 +611,7 @@ private fun DirectionTestStatusLine(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${direction.label()}: ${status.result.userMessage()}",
+                    text = "${direction.label()}: ${status.result.userMessage(direction)}",
                     style = MaterialTheme.typography.bodySmall,
                     color =
                         if (status.result is DirectionTestResult.Success) {
@@ -538,7 +633,7 @@ private fun Direction.label(): String =
         Direction.WorkToHome -> "🏢→🏠"
     }
 
-private fun DirectionTestResult.userMessage(): String =
+internal fun DirectionTestResult.userMessage(direction: Direction): String =
     when (this) {
         is DirectionTestResult.MonitoringPaused -> {
             "Monitoring is paused. Enable it on the Dashboard."
@@ -553,7 +648,9 @@ private fun DirectionTestResult.userMessage(): String =
         }
 
         is DirectionTestResult.OutsideRadius -> {
-            "${distanceMeters}m from $originName (radius ${radiusMeters}m). Get closer to test."
+            val originLabel = direction.originLabel()
+            "${distanceMeters.formatDistance()} from $originLabel " +
+                "(radius ${radiusMeters.formatDistance()}). Get closer to $originLabel."
         }
 
         is DirectionTestResult.MissingSecrets -> {
@@ -568,6 +665,56 @@ private fun DirectionTestResult.userMessage(): String =
             "$durationMinutes min ✅"
         }
     }
+
+internal fun Int.formatDistance(): String =
+    if (this >= METERS_PER_KILOMETER) {
+        val kilometers =
+            String
+                .format(Locale.US, "%.1f", this / METERS_PER_KILOMETER.toDouble())
+                .removeSuffix(".0")
+        "$kilometers km"
+    } else {
+        "$this m"
+    }
+
+private fun Direction.originLabel(): String =
+    when (this) {
+        Direction.HomeToWork -> "Home"
+        Direction.WorkToHome -> "Work"
+    }
+
+private const val METERS_PER_KILOMETER = 1_000
+
+private fun PasteStatus.forTarget(target: LocationTarget): PasteStatus =
+    when (this) {
+        PasteStatus.Idle -> PasteStatus.Idle
+        is PasteStatus.InFlight -> if (this.target == target) this else PasteStatus.Idle
+        is PasteStatus.Failure -> if (this.target == target) this else PasteStatus.Idle
+        is PasteStatus.Success -> if (this.target == target) this else PasteStatus.Idle
+    }
+
+private fun AppConfig.withResolvedLocation(
+    target: LocationTarget,
+    latLng: LatLng,
+    sharedName: String?,
+): AppConfig {
+    val name =
+        sharedName?.takeIf { it.isNotBlank() }
+            ?: when (target) {
+                LocationTarget.Home -> homeLocation?.name?.takeIf { it.isNotBlank() } ?: "Home"
+                LocationTarget.Work -> workLocation?.name?.takeIf { it.isNotBlank() } ?: "Work"
+            }
+    val location =
+        Location(
+            latitude = latLng.latitude,
+            longitude = latLng.longitude,
+            name = name,
+        )
+    return when (target) {
+        LocationTarget.Home -> copy(homeLocation = location)
+        LocationTarget.Work -> copy(workLocation = location)
+    }
+}
 
 @Composable
 private fun PendingLocationCard(
@@ -680,7 +827,7 @@ private fun SettingHeader(
 
 /**
  * One-time-shown hint card for the whole Locations group. Two primary
- * options ((1) Maps + (2) Paste) match the compact-row CTAs below; manual
+ * options ((1) Maps + (2) Paste) match the CTAs below; manual
  * entry is the implicit fallback offered by the Name/Lat/Lon fields.
  */
 @Composable
@@ -704,8 +851,8 @@ private fun LocationsHintCard() {
                     "1. Tap Maps¹ — long-press to drop a pin, tap Share, pick " +
                         "SwayWay. The card that pops up applies the location to " +
                         "Home or Work.\n" +
-                        "2. Paste a Maps link or \"lat, lon\" pair into the field² — " +
-                        "this section fills in.",
+                        "2. Paste a Maps link or \"lat, lon\" pair into the field², " +
+                        "then tap Resolve.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -952,7 +1099,7 @@ fun LocationSection(
     pasteStatus: PasteStatus,
     onLocationChanged: (Location) -> Unit,
     onPasteForTarget: (String, LocationTarget) -> Unit,
-    onDismissPasteStatus: (LocationTarget) -> Unit,
+    onDismissPasteStatus: () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -965,7 +1112,7 @@ fun LocationSection(
     var nameText by remember(location) { mutableStateOf(location?.name.orEmpty()) }
     var latText by remember(location) { mutableStateOf(location?.latitude?.toString().orEmpty()) }
     var lonText by remember(location) { mutableStateOf(location?.longitude?.toString().orEmpty()) }
-    var pasteText by remember { mutableStateOf("") }
+    var pasteText by remember(target) { mutableStateOf("") }
 
     fun emitIfComplete() {
         val lat = latText.toDoubleOrNull() ?: return
@@ -1000,52 +1147,36 @@ fun LocationSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // (1) Maps button + (2) Paste field share one row to keep the section
-        // compact. Numbering matches LocationsHintCard above. 2:1 weight
-        // favors the paste field because it's typing-driven (long Maps URLs),
-        // while the button only needs to show "(1) Maps". verticalAlignment=
-        // Bottom aligns the button with the bottom of the OutlinedTextField
-        // (taller because of its label slot).
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = ::openInMaps,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.height(COMPACT_CONTROL_HEIGHT),
             ) {
                 Icon(Icons.Rounded.Map, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Maps¹")
             }
             Spacer(modifier = Modifier.width(8.dp))
-            // Paste path: typed target → auto-applies to this section's slot
-            // on success, surfaces a per-section Failure inline on parse
-            // error. No global card, no Home/Work picker — the user already
-            // told us which slot they meant by pasting here.
-            OutlinedTextField(
+            CompactPasteField(
                 value = pasteText,
                 onValueChange = { pasteText = it },
-                label = { Text("Paste Maps link²") },
-                placeholder = { Text("e.g. 32.0853, 34.7818") },
-                modifier = Modifier.weight(2f),
-                singleLine = true,
-                enabled = pasteStatus !is PasteStatus.InFlight,
-                trailingIcon = {
-                    if (pasteText.isNotBlank() && pasteStatus !is PasteStatus.InFlight) {
-                        TextButton(
-                            onClick = {
-                                onPasteForTarget(pasteText, target)
-                                pasteText = ""
-                            },
-                        ) {
-                            Text("Resolve")
-                        }
-                    }
+                status = pasteStatus,
+                onResolve = {
+                    onPasteForTarget(pasteText, target)
+                    pasteText = ""
                 },
+                modifier = Modifier.weight(1f),
             )
         }
 
         PasteStatusLine(
             status = pasteStatus,
-            onDismiss = { onDismissPasteStatus(target) },
+            onDismiss = onDismissPasteStatus,
+        )
+
+        LocationMapPreview(
+            location = location,
+            onLocationChanged = onLocationChanged,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1091,6 +1222,287 @@ fun LocationSection(
     }
 }
 
+@Composable
+private fun CompactPasteField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    status: PasteStatus,
+    onResolve: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isResolving = status is PasteStatus.InFlight
+    val colors = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.onSurface)
+
+    Row(
+        modifier =
+            modifier
+                .height(COMPACT_CONTROL_HEIGHT)
+                .border(
+                    width = 1.dp,
+                    color = colors.outline,
+                    shape = RoundedCornerShape(COMPACT_CONTROL_HEIGHT / 2),
+                ).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (value.isBlank()) {
+                Text(
+                    text = "Paste Maps link²",
+                    style = textStyle,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = textStyle,
+                singleLine = true,
+                enabled = !isResolving,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        if (isResolving) {
+            CircularProgressIndicator(
+                modifier = Modifier.height(16.dp),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            TextButton(
+                onClick = onResolve,
+                enabled = value.isNotBlank(),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.height(COMPACT_CONTROL_HEIGHT),
+            ) {
+                Text("Resolve")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocationMapPreview(
+    location: Location?,
+    onLocationChanged: (Location) -> Unit,
+) {
+    if (location == null) return
+    if (location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return
+
+    val mapImage by produceState<MapPreviewImage>(initialValue = MapPreviewImage.Loading, key1 = location) {
+        value =
+            withContext(Dispatchers.IO) {
+                location
+                    .renderMapPreviewImage()
+                    ?.let(MapPreviewImage::Loaded)
+                    ?: MapPreviewImage.Unavailable
+            }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = "%.6f, %.6f".format(Locale.US, location.latitude, location.longitude),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(MAP_PREVIEW_HEIGHT)
+                .clip(MAP_PREVIEW_SHAPE)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MAP_PREVIEW_SHAPE)
+                .pointerInput(location) {
+                    detectTapGestures { offset ->
+                        adjustedLocationForMapTap(
+                            location = location,
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            widthPx = size.width,
+                            heightPx = size.height,
+                        )?.let(onLocationChanged)
+                    }
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        when (val image = mapImage) {
+            MapPreviewImage.Loading -> {
+                Text(
+                    text = "Loading map...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            MapPreviewImage.Unavailable -> {
+                Text(
+                    text = "Map unavailable",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            is MapPreviewImage.Loaded -> {
+                Image(
+                    bitmap = image.bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Text(
+                    text = "© OpenStreetMap",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+private sealed interface MapPreviewImage {
+    data object Loading : MapPreviewImage
+
+    data object Unavailable : MapPreviewImage
+
+    data class Loaded(
+        val bitmap: ImageBitmap,
+    ) : MapPreviewImage
+}
+
+private fun Location.renderMapPreviewImage(): ImageBitmap? {
+    val center = slippyPixel(latitude = latitude, longitude = longitude, zoom = MAP_TILE_ZOOM)
+    val left = center.x - MAP_PREVIEW_PIXEL_WIDTH / 2.0
+    val top = center.y - MAP_PREVIEW_PIXEL_HEIGHT / 2.0
+    val firstTileX = floor(left / MAP_TILE_SIZE).toInt()
+    val lastTileX = floor((left + MAP_PREVIEW_PIXEL_WIDTH) / MAP_TILE_SIZE).toInt()
+    val firstTileY = floor(top / MAP_TILE_SIZE).toInt()
+    val lastTileY = floor((top + MAP_PREVIEW_PIXEL_HEIGHT) / MAP_TILE_SIZE).toInt()
+    val bitmap = Bitmap.createBitmap(MAP_PREVIEW_PIXEL_WIDTH, MAP_PREVIEW_PIXEL_HEIGHT, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(AndroidColor.rgb(54, 55, 58))
+
+    for (tileY in firstTileY..lastTileY) {
+        for (tileX in firstTileX..lastTileX) {
+            val tile = fetchMapTile(tileX = tileX, tileY = tileY, zoom = MAP_TILE_ZOOM) ?: continue
+            val x = (tileX * MAP_TILE_SIZE - left).toFloat()
+            val y = (tileY * MAP_TILE_SIZE - top).toFloat()
+            canvas.drawBitmap(tile, x, y, null)
+        }
+    }
+
+    drawMapMarker(canvas)
+    return bitmap.asImageBitmap()
+}
+
+private fun fetchMapTile(
+    tileX: Int,
+    tileY: Int,
+    zoom: Int,
+): Bitmap? {
+    val tileCount = 1 shl zoom
+    if (tileY !in 0 until tileCount) return null
+    val wrappedTileX = ((tileX % tileCount) + tileCount) % tileCount
+    val connection =
+        URL("https://tile.openstreetmap.org/$zoom/$wrappedTileX/$tileY.png")
+            .openConnection()
+    connection.setRequestProperty("User-Agent", MAP_TILE_USER_AGENT)
+    connection.connectTimeout = MAP_TILE_TIMEOUT_MILLIS
+    connection.readTimeout = MAP_TILE_TIMEOUT_MILLIS
+    return runCatching {
+        connection.getInputStream().use(BitmapFactory::decodeStream)
+    }.getOrNull()
+}
+
+private fun drawMapMarker(canvas: Canvas) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val x = MAP_PREVIEW_PIXEL_WIDTH / 2f
+    val y = MAP_PREVIEW_PIXEL_HEIGHT / 2f
+    paint.color = AndroidColor.WHITE
+    canvas.drawCircle(x, y, 15f, paint)
+    paint.color = AndroidColor.rgb(220, 38, 38)
+    canvas.drawCircle(x, y, 11f, paint)
+    paint.color = AndroidColor.WHITE
+    canvas.drawCircle(x, y, 4f, paint)
+}
+
+internal fun adjustedLocationForMapTap(
+    location: Location,
+    tapX: Float,
+    tapY: Float,
+    widthPx: Int,
+    heightPx: Int,
+): Location? {
+    if (widthPx <= 0 || heightPx <= 0) return null
+    val center = slippyPixel(latitude = location.latitude, longitude = location.longitude, zoom = MAP_TILE_ZOOM)
+    val x =
+        center.x +
+            tapX.coerceIn(0f, widthPx.toFloat()) / widthPx * MAP_PREVIEW_PIXEL_WIDTH -
+            MAP_PREVIEW_PIXEL_WIDTH / 2.0
+    val y =
+        center.y +
+            tapY.coerceIn(0f, heightPx.toFloat()) / heightPx * MAP_PREVIEW_PIXEL_HEIGHT -
+            MAP_PREVIEW_PIXEL_HEIGHT / 2.0
+    val coordinate = coordinateFromSlippyPixel(MapPixel(x = x, y = y), MAP_TILE_ZOOM)
+    return location.copy(latitude = coordinate.latitude, longitude = coordinate.longitude)
+}
+
+private fun slippyPixel(
+    latitude: Double,
+    longitude: Double,
+    zoom: Int,
+): MapPixel {
+    val sinProjection =
+        ln(
+            tan(latitude * PI / 180.0) +
+                1.0 / cos(latitude * PI / 180.0),
+        )
+    val scale = (1 shl zoom) * MAP_TILE_SIZE
+    return MapPixel(
+        x = (longitude + 180.0) / 360.0 * scale,
+        y = (1.0 - sinProjection / PI) / 2.0 * scale,
+    )
+}
+
+private fun coordinateFromSlippyPixel(
+    pixel: MapPixel,
+    zoom: Int,
+): MapCoordinate {
+    val scale = (1 shl zoom) * MAP_TILE_SIZE
+    val longitude = pixel.x / scale * 360.0 - 180.0
+    val mercator = PI - 2.0 * PI * pixel.y / scale
+    val latitude = 180.0 / PI * atan(sinh(mercator))
+    return MapCoordinate(latitude = latitude, longitude = longitude)
+}
+
+private data class MapPixel(
+    val x: Double,
+    val y: Double,
+)
+
+private data class MapCoordinate(
+    val latitude: Double,
+    val longitude: Double,
+)
+
+private val COMPACT_CONTROL_HEIGHT = 40.dp
+private val MAP_PREVIEW_HEIGHT = 120.dp
+private val MAP_PREVIEW_SHAPE = RoundedCornerShape(8.dp)
+private const val MAP_PREVIEW_PIXEL_WIDTH = 600
+private const val MAP_PREVIEW_PIXEL_HEIGHT = 240
+private const val MAP_TILE_SIZE = 256
+private const val MAP_TILE_ZOOM = 16
+private const val MAP_TILE_TIMEOUT_MILLIS = 5_000
+private const val MAP_TILE_USER_AGENT = "SwayWay Android map preview"
+
 /**
  * Inline feedback for the section's paste flow. Hidden in the Idle state;
  * shows a small spinner while resolving and an error line on failure with
@@ -1103,6 +1515,10 @@ private fun PasteStatusLine(
 ) {
     when (status) {
         is PasteStatus.Idle -> {
+            Unit
+        }
+
+        is PasteStatus.Success -> {
             Unit
         }
 

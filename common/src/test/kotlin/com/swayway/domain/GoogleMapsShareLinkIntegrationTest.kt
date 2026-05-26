@@ -1,11 +1,13 @@
 package com.swayway.domain
 
+import com.swayway.api.google.LatLng
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -37,25 +39,28 @@ class GoogleMapsShareLinkIntegrationTest {
             "https://maps.app.goo.gl/oWafBaYb9K5vwaFY7?g_st=ac",
         ],
     )
-    fun resolvesRealGoogleMapsShortLinkToCoordinatesAndName(shortLink: String) {
+    fun resolvesRealGoogleMapsShortLinkThroughExtractedPlaceName(shortLink: String) {
         runBlocking {
-            val resolved = resolveSharedLocation(shortLink, expander)
+            val resolved =
+                resolveSharedLocation(
+                    shortLink,
+                    expander,
+                    PlaceNameResolver { name ->
+                        assertEquals("Ha-Tirosh St 4, Rishon LeZion", name)
+                        // Common owns the link parser, not Android geocoding.
+                        // Return a stable fixture coordinate once the real
+                        // short link proves the place name still extracts.
+                        LatLng(32.1191375, 34.8028928)
+                    },
+                )
 
-            assertNotNull(
-                resolved,
-                "Maps short-link returned null; the parser regex or " +
-                    "the expander request shape likely needs an update.",
-            )
+            val location = assertNotNull(resolved)
             // Coordinate sanity — the link is in Rishon LeZion (Israel).
             assertTrue(
-                resolved.latLng.latitude in 32.0..32.5 && resolved.latLng.longitude in 34.5..35.0,
-                "Resolved coordinates ${resolved.latLng} aren't in the expected Israel bounding box.",
+                location.latLng.latitude in 32.0..32.5 && location.latLng.longitude in 34.5..35.0,
+                "Resolved coordinates ${location.latLng} aren't in the expected Israel bounding box.",
             )
-            // The place URL has /place/<name>/, so name extraction should also fire.
-            assertNotNull(
-                resolved.name,
-                "Place name should have been extracted from /place/<name>/ in the redirect URL.",
-            )
+            assertEquals("Ha-Tirosh St 4, Rishon LeZion", location.name)
         }
     }
 }

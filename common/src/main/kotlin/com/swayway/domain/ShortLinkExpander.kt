@@ -1,5 +1,7 @@
 package com.swayway.domain
 
+import com.swayway.api.google.LatLng
+
 /**
  * Resolves a short URL (e.g. https://maps.app.goo.gl/abc) to its final
  * redirect target *plus* the response body, so the parser layer can try
@@ -14,6 +16,10 @@ package com.swayway.domain
  */
 fun interface ShortLinkExpander {
     suspend fun expand(url: String): ExpandedDocument?
+}
+
+fun interface PlaceNameResolver {
+    suspend fun resolve(name: String): LatLng?
 }
 
 /**

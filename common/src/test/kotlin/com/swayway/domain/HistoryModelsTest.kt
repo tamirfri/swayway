@@ -64,6 +64,31 @@ class HistoryModelsTest {
     }
 
     @Test
+    fun emptyIntervalHasNoExtremes() {
+        val interval = RouteHistoryInterval(label = "Home -> Work", samples = emptyList())
+
+        assertEquals(emptyList(), interval.fastestSamples)
+        assertEquals(emptyList(), interval.slowestSamples)
+        assertFalse(interval.isFastest(routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)))
+        assertFalse(interval.isSlowest(routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)))
+    }
+
+    @Test
+    fun routeSampleExposesDerivedDurationFields() {
+        val delayed =
+            RouteSample(
+                timestamp = Instant.parse("2026-05-20T06:05:00Z").toEpochMilli(),
+                durationSeconds = 1_500,
+                staticDurationSeconds = 1_200,
+            )
+        val withoutStaticDuration = delayed.copy(staticDurationSeconds = null)
+
+        assertEquals(300, delayed.delaySeconds)
+        assertEquals(25, delayed.durationMinutes)
+        assertEquals(0, withoutStaticDuration.delaySeconds)
+    }
+
+    @Test
     fun keepsFastestAndSlowestSeparatePerInterval() {
         val zoneId = ZoneId.of("Asia/Jerusalem")
         val homeToWorkFastest =

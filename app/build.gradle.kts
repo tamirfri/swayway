@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
     alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
     alias(libs.plugins.android.junit5)
+    alias(libs.plugins.kover)
 }
 
 android {
@@ -17,7 +18,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "de.mannodermaus.junit5.AndroidJUnit5"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -42,6 +43,9 @@ android {
     }
     testOptions {
         animationsDisabled = true
+        unitTests.all { test ->
+            test.useJUnitPlatform()
+        }
         managedDevices {
             localDevices {
                 create("pixelDevice") {
@@ -68,6 +72,18 @@ android {
     }
 }
 
+kover {
+    reports {
+        filters {
+            excludes {
+                androidGeneratedClasses()
+                classes("*_Impl", "*_Impl\$*", "*ComposableSingletons*")
+                annotatedBy("androidx.compose.runtime.Composable", "androidx.compose.ui.tooling.preview.Preview")
+            }
+        }
+    }
+}
+
 tasks.register("emulatorSmokeTest") {
     group = "verification"
     description = "Runs Android instrumentation smoke tests on a managed emulator."
@@ -89,6 +105,7 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.geometry)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -114,6 +131,16 @@ dependencies {
     runtimeOnly(libs.kotlinx.coroutines.android)
 
     "ksp"(libs.androidx.room.compiler)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.junit.jupiter.params)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    testRuntimeOnly(kotlin("test-junit5"))
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.junit.bom))

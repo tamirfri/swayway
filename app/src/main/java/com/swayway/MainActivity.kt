@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
+import com.swayway.location.AndroidPlaceNameResolver
 import com.swayway.location.FusedLocationProviderImpl
 import com.swayway.security.SecretRepository
 import com.swayway.ui.navigation.Route
@@ -32,12 +33,14 @@ class MainActivity : ComponentActivity() {
         val configRepository = ConfigRepository(this)
         val routeHistoryRepository = RouteHistoryRepository(this)
         val locationProvider = FusedLocationProviderImpl(this)
+        val placeNameResolver = AndroidPlaceNameResolver(this)
         viewModel =
             AppViewModel(
                 configRepository = configRepository,
                 secretRepository = secretRepository,
                 routeHistoryRepository = routeHistoryRepository,
                 locationProvider = locationProvider,
+                placeNameResolver = placeNameResolver,
             )
 
         // Handle a share that launched a fresh process (cold start path).

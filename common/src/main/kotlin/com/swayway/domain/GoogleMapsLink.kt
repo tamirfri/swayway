@@ -13,7 +13,9 @@ import java.net.URLDecoder
 //   - **Place page** (most "Share place" outputs): the URL itself carries no
 //     coordinates, just the place name and an opaque FID. The actual
 //     coordinates only appear in the HTML response body as `!2d<lon>!3d<lat>`
-//     (or its URL-encoded form `%212d...%213d...`).
+//     (or its URL-encoded form `%212d...%213d...`). When the final URL has a
+//     place name, those body coordinates can be only the Maps viewport center,
+//     so named place links resolve through [PlaceNameResolver] instead.
 //   - Short link (maps.app.goo.gl, goo.gl/maps) → needs an HTTP follow first.
 //
 // No I/O here; JVM-testable. The HTTP follow is described by [ShortLinkExpander]
@@ -48,15 +50,18 @@ fun parseSharedLocation(text: String): SharedLocation? {
 fun parseLatLng(text: String): LatLng? {
     if (text.isBlank()) return null
 
-    // Order matters: prefer the @lat,lon URL pattern (most specific to Maps URLs)
-    // before falling back to "any decimal,decimal pair" which is broader.
+    // Order matters: place URLs often carry two coordinate pairs:
+    // - @lat,lon: the map viewport center, which may be stale
+    // - !3d<lat>!4d<lon> or !2d<lon>!3d<lat>: the selected place pin
+    // Prefer the pin-specific data blob when present so a place name and
+    // coordinate cannot drift apart.
+    BANG_3D_4D_PATTERN.find(text)?.toLatLng()?.let { return it }
+    PCT_BANG_3D_4D_PATTERN.find(text)?.toLatLng()?.let { return it }
+    BANG_2D_3D_PATTERN.find(text)?.toLonLatLatLng()?.let { return it }
+    PCT_BANG_2D_3D_PATTERN.find(text)?.toLonLatLatLng()?.let { return it }
     AT_PATTERN.find(text)?.toLatLng()?.let { return it }
     Q_PATTERN.find(text)?.toLatLng()?.let { return it }
     GEO_PATTERN.find(text)?.toLatLng()?.let { return it }
-    // Maps "place" page bodies carry coordinates as !2d<lon>!3d<lat>, often
-    // URL-encoded as %212d...%213d.... Both forms decoded into the same shape.
-    BANG_2D_3D_PATTERN.find(text)?.toLonLatLatLng()?.let { return it }
-    PCT_BANG_2D_3D_PATTERN.find(text)?.toLonLatLatLng()?.let { return it }
     BARE_PAIR_PATTERN.find(text)?.toLatLng()?.let { return it }
     return null
 }
@@ -89,17 +94,23 @@ private fun parsePlaceName(text: String): String? {
 suspend fun resolveSharedLocation(
     text: String,
     expander: ShortLinkExpander,
+    placeNameResolver: PlaceNameResolver = PlaceNameResolver { null },
 ): SharedLocation? {
     parseSharedLocation(text)?.let { return it }
 
     val shortLink = SHORT_LINK_PATTERN.find(text)?.value ?: return null
     val expanded = expander.expand(shortLink) ?: return null
-    // The final URL usually has the place name; the body has the coords.
-    // Try URL-first for both, then fall back to scraping the body.
+    // The final URL can carry both place name and pin coords; trust it first.
     parseSharedLocation(expanded.finalUrl)?.let { return it }
-    val coords = parseLatLng(expanded.body) ?: return null
     val name = parsePlaceName(expanded.finalUrl) ?: parsePlaceName(expanded.body)
-    return SharedLocation(latLng = coords, name = name)
+    if (name != null) {
+        return placeNameResolver.resolve(name)?.let { coords ->
+            SharedLocation(latLng = coords, name = name)
+        }
+    }
+
+    val coords = parseLatLng(expanded.body) ?: return null
+    return SharedLocation(latLng = coords, name = null)
 }
 
 // Signed decimal coordinate, with the lat range loosely validated downstream.
@@ -112,6 +123,8 @@ private val BARE_PAIR_PATTERN = Regex("""($DECIMAL)\s*,\s*($DECIMAL)""")
 
 // Maps place-page coordinate blob: !2d<longitude>!3d<latitude>. Note the
 // reversed order vs. the bare/geo patterns (lon-first, then lat).
+private val BANG_3D_4D_PATTERN = Regex("""!3d($DECIMAL)!4d($DECIMAL)""")
+private val PCT_BANG_3D_4D_PATTERN = Regex("""%213d($DECIMAL)%214d($DECIMAL)""")
 private val BANG_2D_3D_PATTERN = Regex("""!2d($DECIMAL)!3d($DECIMAL)""")
 private val PCT_BANG_2D_3D_PATTERN = Regex("""%212d($DECIMAL)%213d($DECIMAL)""")
 

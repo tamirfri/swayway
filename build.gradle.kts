@@ -8,6 +8,18 @@ plugins {
     alias(libs.plugins.dependency.analysis)
 }
 
+kover {
+    reports {
+        filters {
+            excludes {
+                androidGeneratedClasses()
+                classes("*_Impl", "*_Impl\$*", "*ComposableSingletons*")
+                annotatedBy("androidx.compose.runtime.Composable", "androidx.compose.ui.tooling.preview.Preview")
+            }
+        }
+    }
+}
+
 subprojects {
     pluginManager.apply("com.autonomousapps.dependency-analysis")
 
@@ -33,6 +45,6 @@ dependencyAnalysis {
 }
 
 tasks.register("coverage") {
-    dependsOn(":common:koverHtmlReport")
-    dependsOn(":common:koverVerify")
+    dependsOn("koverHtmlReport")
+    dependsOn("koverVerify")
 }

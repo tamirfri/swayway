@@ -20,10 +20,20 @@ fun AppConfig.missingSetupRequirements(secrets: Secrets): List<SetupRequirement>
         if (telegramChatId.isNullOrBlank()) {
             add(SetupRequirement.TelegramChatId)
         }
-        if (!homeLocation.isReadyPlace() || !workLocation.isReadyPlace()) {
+        if (!hasReadyDistinctPlaces()) {
             add(SetupRequirement.HomeAndWork)
         }
     }
+
+fun AppConfig.hasReadyDistinctPlaces(): Boolean {
+    val home = homeLocation
+    val work = workLocation
+    return home.isReadyPlace() &&
+        work.isReadyPlace() &&
+        home != null &&
+        work != null &&
+        (home.latitude != work.latitude || home.longitude != work.longitude)
+}
 
 fun Location?.isReadyPlace(): Boolean =
     this != null &&
