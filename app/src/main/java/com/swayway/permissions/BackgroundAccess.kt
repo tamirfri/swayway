@@ -16,11 +16,9 @@ import androidx.core.content.ContextCompat
  * - **Background location**: ACCESS_BACKGROUND_LOCATION. Must be granted
  *   ("Allow all the time" in the system permission picker) for
  *   FusedLocationProviderClient to return a fix when SwayWay isn't in the
- *   foreground. SwayWay only asks for *Approximate* (Coarse) precision —
- *   accurate enough for "near home/work?" gating, less invasive than Fine.
- *   On Android 11+ (API 30+) this can't be requested via a normal runtime
- *   dialog — the conventional pattern is to deep-link the user to the
- *   app's permission Settings page.
+ *   foreground. On Android 11+ (API 30+) this can't be requested via a
+ *   normal runtime dialog — the conventional pattern is to deep-link the
+ *   user to the app's permission Settings page.
  *
  * - **Battery optimization opt-out**: lets WorkManager wake without Doze /
  *   app-standby deferrals. Without this, "check in 15 min" can be batched

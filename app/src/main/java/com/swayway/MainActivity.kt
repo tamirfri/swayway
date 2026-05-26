@@ -1,8 +1,6 @@
 package com.swayway
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,12 +8,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import androidx.core.content.ContextCompat
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.location.AndroidPlaceNameResolver
 import com.swayway.location.FusedLocationProviderImpl
+import com.swayway.permissions.LocationPermissions
 import com.swayway.security.SecretRepository
 import com.swayway.ui.navigation.Route
 import com.swayway.ui.navigation.SwayWayNavHost
@@ -56,16 +54,12 @@ class MainActivity : ComponentActivity() {
                 // while away.
                 val permissionLauncher =
                     rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.RequestPermission(),
+                        contract = ActivityResultContracts.RequestMultiplePermissions(),
                         onResult = { /* observed via PackageManager.checkSelfPermission */ },
                     )
                 LaunchedEffect(Unit) {
-                    if (ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (!LocationPermissions.isPreciseForegroundGranted(this@MainActivity)) {
+                        permissionLauncher.launch(LocationPermissions.foregroundRequest())
                     }
                 }
 

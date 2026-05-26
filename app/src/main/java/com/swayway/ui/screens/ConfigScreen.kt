@@ -91,6 +91,7 @@ import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.TimeWindow
 import com.swayway.permissions.BackgroundAccess
+import com.swayway.permissions.LocationPermissions
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
@@ -360,10 +361,10 @@ private fun AdvancedSection(
         infoBody =
             "Maximum distance from a direction's origin (Home for Home→Work, " +
                 "Work for Work→Home) at which the worker fires. Each tick " +
-                "checks the phone's approximate location: outside this radius, " +
+                "checks the phone's precise location: outside this radius, " +
                 "SwayWay skips the API call and waits for the next tick. " +
-                "Approximate location is accurate to about 1-3 km, so 2 km " +
-                "is the smallest useful radius.",
+                "Approximate location can be too broad for this gate, so " +
+                "SwayWay needs Precise location.",
     )
     Slider(
         value = activationRadiusMeters,
@@ -376,10 +377,9 @@ private fun AdvancedSection(
                 ),
             )
         },
-        // 2000 m floor matches the typical confidence interval of
-        // ACCESS_COARSE_LOCATION fixes (cell+wifi). 5000 m ceiling — beyond
-        // that the gate provides no useful API-quota savings. 5 intermediate
-        // steps × 500 m = 7 discrete positions: 2000, 2500, …, 5000.
+        // 2000 m floor still gives a little room for GPS jitter and office
+        // campuses. 5000 m ceiling — beyond that the gate provides no useful
+        // API-quota savings. 5 intermediate steps × 500 m = 7 positions.
         valueRange = MIN_ACTIVATION_RADIUS_METERS..MAX_ACTIVATION_RADIUS_METERS,
         steps = 5,
     )
@@ -440,9 +440,10 @@ private fun AdvancedSection(
 @Composable
 private fun BackgroundAccessRows() {
     val context = LocalContext.current
+    val preciseLocationGranted = LocationPermissions.isPreciseForegroundGranted(context)
     val bgLocationGranted = BackgroundAccess.isBackgroundLocationGranted(context)
     val batteryOptDisabled = BackgroundAccess.isBatteryOptimizationDisabled(context)
-    val backgroundReady = bgLocationGranted && batteryOptDisabled
+    val backgroundReady = preciseLocationGranted && bgLocationGranted && batteryOptDisabled
 
     Text(
         text = "Background access",
@@ -451,7 +452,7 @@ private fun BackgroundAccessRows() {
     )
     Text(
         text =
-            "SwayWay needs both grants to fire reliably while the app isn't " +
+            "SwayWay needs these grants to fire reliably while the app isn't " +
                 "open. Tap a row to open the system Settings page.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -476,10 +477,24 @@ private fun BackgroundAccessRows() {
     Spacer(modifier = Modifier.height(8.dp))
 
     BackgroundAccessRow(
+        title = "Precise location",
+        description =
+            if (preciseLocationGranted) {
+                "Good: SwayWay can compare the phone to your activation radius."
+            } else {
+                "Needs setup: choose Location → Allow all the time → Use precise location."
+            },
+        granted = preciseLocationGranted,
+        onAction = { BackgroundAccess.openAppLocationSettings(context) },
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    BackgroundAccessRow(
         title = "Background location",
         description =
             if (bgLocationGranted) {
-                "Good: SwayWay can read approximate location while not open."
+                "Good: SwayWay can read location while not open."
             } else {
                 "Needs setup: open Settings → Permissions → Location → Allow all the time."
             },
@@ -659,7 +674,7 @@ internal fun DirectionTestResult.userMessage(direction: Direction): String =
         }
 
         is DirectionTestResult.LocationUnavailable -> {
-            "Couldn't read the phone's location. Check location permission."
+            "Couldn't read precise phone location. Check Location permission."
         }
 
         is DirectionTestResult.OutsideRadius -> {

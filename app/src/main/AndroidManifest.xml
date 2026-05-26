@@ -12,10 +12,12 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Coarse is intentional. Activation-radius gating is a "near home/work?"
-         question, not a navigation problem; cell+wifi accuracy (~1-3km) is
-         enough at the 2000m+ radii we expose, and asking only for Approximate
-         is a smaller permission ask + lower battery + faster fixes than GPS. -->
+    <!-- Precise foreground location is intentional. Activation-radius gating
+         compares the phone to a 2-5km origin radius; approximate/coarse fixes
+         can be too broad or stale enough to skip valid checks. Keep coarse
+         declared too because Android 12+ requires requesting fine+coarse
+         together so users can choose Precise vs Approximate. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Required: the worker fires on a WorkManager-driven cadence (not a UI
          event) and reads location to gate route checks on whether the device

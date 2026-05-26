@@ -78,10 +78,10 @@ data class AppConfig(
     val homeLocation: Location? = null,
     val workLocation: Location? = null,
     // Maximum distance (meters) from a direction's origin location for the
-    // worker to fire. Each tick checks the device's approximate location
-    // (cell+wifi, ~1-3km accuracy) — outside this radius, the worker skips
-    // the Routes call. 3000m default matches a comfortable "I'm in the
-    // neighborhood" threshold; ConfigScreen exposes 2000-5000m.
+    // worker to fire. Each tick checks the device's precise location —
+    // outside this radius, the worker skips the Routes call. 3000m default
+    // matches a comfortable "I'm in the neighborhood" threshold;
+    // ConfigScreen exposes 2000-5000m.
     val activationRadiusMeters: Float = DEFAULT_ACTIVATION_RADIUS_METERS,
     val checkIntervalMinutes: Int = DEFAULT_CHECK_INTERVAL_MINUTES,
     val isMonitoringEnabled: Boolean = false,
