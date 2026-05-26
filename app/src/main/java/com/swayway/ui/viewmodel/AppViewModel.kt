@@ -28,11 +28,11 @@ import com.swayway.domain.Secrets
 import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.TriggerSource
-import com.swayway.domain.haversineDistanceMeters
-import com.swayway.domain.isWithinRadius
+import com.swayway.domain.directionTestGate
 import com.swayway.domain.resolveSharedLocation
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -297,12 +297,15 @@ class AppViewModel(
      * test). The pin and "loud once per window" state are not touched —
      * tests don't pretend to be the first organic alert of the day.
      */
-    fun runDirectionTest(direction: Direction) {
+    fun runDirectionTest(
+        direction: Direction,
+        cfg: AppConfig = config.value,
+    ) {
         viewModelScope.launch {
             updateTestStatus(direction, TestStatus.InFlight)
             val result =
                 withContext(Dispatchers.IO) {
-                    runDirectionTestBlocking(direction)
+                    runDirectionTestBlocking(direction, cfg)
                 }
             updateTestStatus(direction, TestStatus.Completed(result))
         }
@@ -321,50 +324,40 @@ class AppViewModel(
         }
     }
 
-    private suspend fun runDirectionTestBlocking(direction: Direction): DirectionTestResult {
-        val cfg = config.value
-        if (!cfg.isMonitoringEnabled) return DirectionTestResult.MonitoringPaused
+    private suspend fun runDirectionTestBlocking(
+        direction: Direction,
+        cfg: AppConfig,
+    ): DirectionTestResult {
+        // Pre-flight gates (monitoring, locations, radius, secrets). Logic
+        // lives in :common as a pure function so the matrix of failure
+        // outcomes is JVM-testable; here we just supply the live inputs.
+        val secrets = secretRepository.getSecrets()
+        directionTestGate(
+            cfg = cfg,
+            direction = direction,
+            currentLocation = locationProvider.current(),
+            googleRoutesKey = secrets.googleRoutesApiKey,
+            telegramBotToken = secrets.telegramBotToken,
+        )?.let { return it }
 
+        // Gates passed — origin/destination, secrets, and chatId are all
+        // non-null. Re-derive the locals the Routes/Telegram calls need.
         val (origin, destination) =
             when (direction) {
-                Direction.HomeToWork -> (cfg.homeLocation to cfg.workLocation)
-                Direction.WorkToHome -> (cfg.workLocation to cfg.homeLocation)
+                Direction.HomeToWork -> (cfg.homeLocation!! to cfg.workLocation!!)
+                Direction.WorkToHome -> (cfg.workLocation!! to cfg.homeLocation!!)
             }
-        if (origin == null || destination == null) return DirectionTestResult.MissingLocation
+        val googleKey = secrets.googleRoutesApiKey!!
+        val telegramToken = secrets.telegramBotToken!!
+        val chatId = cfg.telegramChatId!!
 
-        val current = locationProvider.current() ?: return DirectionTestResult.LocationUnavailable
-        if (!isWithinRadius(
-                currentLat = current.latitude,
-                currentLon = current.longitude,
-                originLat = origin.latitude,
-                originLon = origin.longitude,
-                radiusMeters = cfg.activationRadiusMeters,
-            )
-        ) {
-            val distance =
-                haversineDistanceMeters(
-                    current.latitude,
-                    current.longitude,
-                    origin.latitude,
-                    origin.longitude,
-                ).toInt()
-            return DirectionTestResult.OutsideRadius(
-                distanceMeters = distance,
-                radiusMeters = cfg.activationRadiusMeters.toInt(),
-                originName = origin.name.ifBlank { "origin" },
-            )
-        }
-
-        val secrets = secretRepository.getSecrets()
-        val googleKey = secrets.googleRoutesApiKey
-        val telegramToken = secrets.telegramBotToken
-        val chatId = cfg.telegramChatId
-        if (googleKey.isNullOrBlank() || telegramToken.isNullOrBlank() || chatId.isNullOrBlank()) {
-            return DirectionTestResult.MissingSecrets
-        }
-
-        return try {
-            val response =
+        // Routes API call is the only side-effect that can determine
+        // success/failure — wrap just it (plus the silent Telegram log,
+        // which is best-effort) in the catch. CancellationException is
+        // re-thrown explicitly so structured concurrency stays intact when
+        // the ViewModel scope is cancelled (activity destroyed, navigation).
+        val routeResponse =
+            try {
                 ApiClientFactory.createGoogleRoutesApi().computeRoutes(
                     apiKey = googleKey,
                     request =
@@ -375,36 +368,32 @@ class AppViewModel(
                                 Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
                         ),
                 )
-            val route = response.routes.firstOrNull() ?: return DirectionTestResult.RouteFailure("Routes API returned no routes")
-            val durationSeconds =
-                route.duration
-                    ?.toGoogleDurationOrNull()
-                    ?.inWholeSeconds
-                    ?.toInt()
-                    ?: return DirectionTestResult.RouteFailure("Routes API returned no duration")
-            val staticDurationSeconds =
-                route.staticDuration
-                    ?.toGoogleDurationOrNull()
-                    ?.inWholeSeconds
-                    ?.toInt()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return DirectionTestResult.RouteFailure(e.message ?: e::class.simpleName.orEmpty())
+            }
 
-            routeHistoryRepository.addSample(
-                RouteSample(
-                    timestamp = System.currentTimeMillis(),
-                    durationSeconds = durationSeconds,
-                    staticDurationSeconds = staticDurationSeconds,
-                    distanceMeters = route.distanceMeters,
-                    originName = origin.name,
-                    destinationName = destination.name,
-                    triggerSource = TriggerSource.Test,
-                    direction = direction,
-                ),
-            )
+        val route = routeResponse.routes.firstOrNull() ?: return DirectionTestResult.RouteFailure("Routes API returned no routes")
+        val durationSeconds =
+            route.duration
+                ?.toGoogleDurationOrNull()
+                ?.inWholeSeconds
+                ?.toInt()
+                ?: return DirectionTestResult.RouteFailure("Routes API returned no duration")
+        val staticDurationSeconds =
+            route.staticDuration
+                ?.toGoogleDurationOrNull()
+                ?.inWholeSeconds
+                ?.toInt()
 
-            // Silent Telegram log line so the chat record stays complete; pin
-            // and loud-once state are deliberately not touched by test runs.
-            val arrow = if (direction == Direction.HomeToWork) "🏠→🏢" else "🏢→🏠"
-            val message = "$arrow ${durationSeconds / 60} min · test"
+        // Telegram-before-Room: if the silent log fails we'd rather surface
+        // a RouteFailure with no Room row than a Success-with-Room-row
+        // accompanied by a missing Telegram entry. The chat record is the
+        // canonical observability artifact; Room is the secondary copy.
+        val arrow = if (direction == Direction.HomeToWork) "🏠→🏢" else "🏢→🏠"
+        val message = "$arrow ${durationSeconds / 60} min · test"
+        try {
             ApiClientFactory.createTelegramApi().sendMessage(
                 url = telegramMethodUrl(telegramToken, "sendMessage"),
                 request =
@@ -414,11 +403,27 @@ class AppViewModel(
                         disable_notification = true,
                     ),
             )
-
-            DirectionTestResult.Success(durationMinutes = durationSeconds / 60)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            DirectionTestResult.RouteFailure(e.message ?: e::class.simpleName.orEmpty())
+            return DirectionTestResult.RouteFailure("Telegram log failed: ${e.message ?: e::class.simpleName.orEmpty()}")
         }
+
+        // Both side-effects landed; record the sample to history and report
+        // success.
+        routeHistoryRepository.addSample(
+            RouteSample(
+                timestamp = System.currentTimeMillis(),
+                durationSeconds = durationSeconds,
+                staticDurationSeconds = staticDurationSeconds,
+                distanceMeters = route.distanceMeters,
+                originName = origin.name,
+                destinationName = destination.name,
+                triggerSource = TriggerSource.Test,
+                direction = direction,
+            ),
+        )
+        return DirectionTestResult.Success(durationMinutes = durationSeconds / 60)
     }
 
     fun saveSecrets(secrets: Secrets) {

@@ -15,7 +15,9 @@ import kotlinx.serialization.json.Json
  *   on truly malformed JSON. Field defaults in [AppConfig]'s primary
  *   constructor handle missing keys automatically.
  * - **Writes** are *exact*: use the current schema's shape so on-disk JSON
- *   converges to the latest field set with each save.
+ *   converges to the latest field set with each save. Exact and forgiving
+ *   are separate Json instances so a future change to read-tolerance flags
+ *   can't silently change the written shape.
  *
  * Centralizing the policy here means:
  *   - Pure, JVM-testable: schema-drift cases don't need a DataStore.
@@ -33,12 +35,8 @@ object AppConfigJson {
             coerceInputValues = false
         }
 
-    /**
-     * Decode [json] into an [AppConfig], or [AppConfig] defaults if the
-     * input can't be parsed at all (truly malformed, not just schema drift).
-     * Returns null only when the caller passes null — empty/blank input is
-     * treated as "no persisted config yet" and yields defaults.
-     */
+    private val EXACT_WRITER = Json { }
+
     fun decode(json: String?): AppConfig {
         val text = json?.takeIf { it.isNotBlank() } ?: return AppConfig()
         return try {
@@ -48,6 +46,16 @@ object AppConfigJson {
         }
     }
 
-    /** Encode [config] using the current schema's exact shape. */
-    fun encode(config: AppConfig): String = FORGIVING_READER.encodeToString(config)
+    fun encode(config: AppConfig): String = EXACT_WRITER.encodeToString(config)
+
+    fun decodeWorkerState(json: String?): WorkerState {
+        val text = json?.takeIf { it.isNotBlank() } ?: return WorkerState()
+        return try {
+            FORGIVING_READER.decodeFromString<WorkerState>(text)
+        } catch (_: SerializationException) {
+            WorkerState()
+        }
+    }
+
+    fun encode(state: WorkerState): String = EXACT_WRITER.encodeToString(state)
 }

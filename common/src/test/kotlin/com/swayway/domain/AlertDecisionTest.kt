@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.EnumSource
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -67,13 +68,14 @@ class AlertDecisionTest {
     fun belowThresholdRepeatInSameWindowIsSilent() {
         // Loud alert was 5 minutes ago — same window-day → downgrade to silent.
         val priorLoudInstant = configuredAt.minusMinutes(5).toInstant().toEpochMilli()
-        val cfg = readyConfig.copy(lastLoudAtEpochMillis = priorLoudInstant)
+        val state = WorkerState(lastLoudAtEpochMillis = priorLoudInstant)
 
         val decision =
-            cfg.alertDecision(
+            readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
                 now = configuredAt,
+                workerState = state,
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(!decision.loud, "expected silent on repeat below-threshold; got loud")
@@ -84,13 +86,14 @@ class AlertDecisionTest {
     fun belowThresholdNextDayIsLoudAgain() {
         // Loud alert was yesterday — today's window-start has rolled past it.
         val yesterday = configuredAt.minusDays(1).toInstant().toEpochMilli()
-        val cfg = readyConfig.copy(lastLoudAtEpochMillis = yesterday)
+        val state = WorkerState(lastLoudAtEpochMillis = yesterday)
 
         val decision =
-            cfg.alertDecision(
+            readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
                 now = configuredAt,
+                workerState = state,
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(decision.loud)
@@ -194,5 +197,32 @@ class AlertDecisionTest {
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(decision.text.contains("IllegalStateException"))
+    }
+
+    @Test
+    fun timestampAlwaysUsesWesternDigitsRegardlessOfDefaultLocale() {
+        // Pinning Locale.ROOT in formatHHmm means downstream tools that
+        // grep/parse log lines for HH:MM keep working even on phones set to
+        // Arabic / Persian / Hindi locales. Briefly switch the JVM default
+        // locale to Arabic so we'd see Eastern Arabic digits if we'd
+        // forgotten the explicit Locale.
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("ar", "SA"))
+            val decision =
+                readyConfig.alertDecision(
+                    direction = Direction.HomeToWork,
+                    durationSeconds = 25 * 60,
+                    now = configuredAt,
+                )
+            assertIs<AlertDecision.Log>(decision)
+            // 08:30 in Western digits — Eastern Arabic would be ٠٨:٣٠.
+            assertTrue(
+                decision.text.contains("08:30"),
+                "expected Western 08:30 in '${decision.text}'; locale-leaking format would produce ٠٨:٣٠",
+            )
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }

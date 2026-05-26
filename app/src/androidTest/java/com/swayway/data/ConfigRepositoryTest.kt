@@ -5,6 +5,7 @@ import com.swayway.domain.AppConfig
 import com.swayway.domain.Location
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -15,22 +16,31 @@ class ConfigRepositoryTest {
     private lateinit var configRepository: ConfigRepository
 
     @BeforeEach
-    fun setup() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        configRepository = ConfigRepository(context)
-    }
+    fun setup() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            configRepository = ConfigRepository(context)
+            // Reset DataStore to defaults so cases are isolation-safe regardless
+            // of JUnit 5's non-deterministic test ordering.
+            configRepository.updateConfig(AppConfig())
+        }
+
+    @AfterEach
+    fun tearDown() =
+        runBlocking {
+            configRepository.updateConfig(AppConfig())
+        }
 
     @ParameterizedTest(name = "[{index}] hasHome={1} hasWork={5} chat={9} monitoring={8}")
     @CsvSource(
-        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh | lastLoudAt    | lastLoudMsgId
-        // Full — every nullable populated.
-        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 200,   30,        true,        '123456789',   25,    1700000000000, 4242",
+        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh
+        // Full — every nullable populated. Radius and interval at the
+        // upper end of the valid UI range.
+        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 5000,  20,        true,        '123456789',   25",
         // Defaults only — every nullable null, primitives at AppConfig defaults.
-        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,                ,    ",
-        // Partial — locations set, no chat ID, monitoring off.
-        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    100,   15,        false,                 ,    30,                ,    ",
-        // Loud-message bookkeeping populated without locations.
-        "        ,         ,            ,        ,         ,            ,    100,   15,        false,                 ,    30,    1700000500000, 9001",
+        "        ,         ,            ,        ,         ,            ,    3000,  10,        false,                 ,    30",
+        // Partial — locations set, no chat ID, monitoring off. Min radius/interval.
+        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    2000,  1,         false,                 ,    30",
     )
     fun updateThenObserveYieldsTheSameConfig(
         homeLat: Double?,
@@ -44,8 +54,6 @@ class ConfigRepositoryTest {
         isMonitoringEnabled: Boolean,
         telegramChatId: String?,
         alertThresholdMinutes: Int,
-        lastLoudAtEpochMillis: Long?,
-        lastLoudMessageId: Long?,
     ) = runBlocking {
         val config =
             AppConfig(
@@ -56,8 +64,6 @@ class ConfigRepositoryTest {
                 isMonitoringEnabled = isMonitoringEnabled,
                 telegramChatId = telegramChatId,
                 alertThresholdMinutes = alertThresholdMinutes,
-                lastLoudAtEpochMillis = lastLoudAtEpochMillis,
-                lastLoudMessageId = lastLoudMessageId,
             )
         configRepository.updateConfig(config)
         assertEquals(config, configRepository.configFlow.first())
@@ -66,8 +72,6 @@ class ConfigRepositoryTest {
     @Test
     fun freshDataStoreEmitsDefaultConfigBeforeAnyUpdate() =
         runBlocking {
-            // Reset to defaults explicitly so this test isn't ordering-dependent.
-            configRepository.updateConfig(AppConfig())
             assertEquals(AppConfig(), configRepository.configFlow.first())
         }
 

@@ -1,5 +1,7 @@
 package com.swayway.domain
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -24,28 +26,33 @@ import java.io.IOException
 class OkHttpShortLinkExpander(
     private val client: OkHttpClient,
 ) : ShortLinkExpander {
+    // suspend means "safe to call from any dispatcher" by convention. OkHttp's
+    // execute() is blocking, so confine it to Dispatchers.IO here rather than
+    // relying on every caller to wrap us correctly.
     override suspend fun expand(url: String): ExpandedDocument? =
-        try {
-            val request =
-                Request
-                    .Builder()
-                    .url(url)
-                    .get()
-                    .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    null
-                } else {
-                    ExpandedDocument(
-                        finalUrl = response.request.url.toString(),
-                        body = response.body?.string().orEmpty(),
-                    )
+        withContext(Dispatchers.IO) {
+            try {
+                val request =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .get()
+                        .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        null
+                    } else {
+                        ExpandedDocument(
+                            finalUrl = response.request.url.toString(),
+                            body = response.body?.string().orEmpty(),
+                        )
+                    }
                 }
+            } catch (e: IOException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                // Malformed URL passed in.
+                null
             }
-        } catch (e: IOException) {
-            null
-        } catch (e: IllegalArgumentException) {
-            // Malformed URL passed in.
-            null
         }
 }

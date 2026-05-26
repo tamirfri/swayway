@@ -95,6 +95,8 @@ import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.net.URL
 import java.time.DayOfWeek
@@ -121,11 +123,19 @@ fun ConfigScreen(
     onDismissPendingLocation: () -> Unit,
     onPasteForTarget: (String, LocationTarget) -> Unit,
     onDismissPasteStatus: () -> Unit,
-    onRunDirectionTest: (Direction) -> Unit,
+    onRunDirectionTest: (Direction, AppConfig) -> Unit,
     onDismissTestStatus: (Direction) -> Unit,
 ) {
-    var draftConfig by remember(config) { mutableStateOf(config) }
+    // Initialize draft once; do not key on `config` so background writes (e.g.
+    // chat-id discovery) don't reset user's in-progress edits. Absorb upstream
+    // updates only when there are no unsaved changes — a write-collision
+    // protection that keeps the user in control of their draft.
+    var draftConfig by remember { mutableStateOf(config) }
     val hasUnsavedChanges = draftConfig != config
+
+    LaunchedEffect(config) {
+        if (!hasUnsavedChanges) draftConfig = config
+    }
 
     fun saveDraft() {
         onConfigChanged(draftConfig)
@@ -278,7 +288,12 @@ fun ConfigScreen(
             config = draftConfig,
             testStatus = testStatus,
             onConfigChanged = { draftConfig = it },
-            onRunDirectionTest = onRunDirectionTest,
+            onRunDirectionTest = { direction ->
+                // Test buttons commit the user's draft first so the test
+                // exercises what's on screen, not the last persisted snapshot.
+                if (hasUnsavedChanges) saveDraft()
+                onRunDirectionTest(direction, draftConfig)
+            },
             onDismissTestStatus = onDismissTestStatus,
         )
 
@@ -1049,8 +1064,9 @@ private fun defaultWindowFor(direction: Direction): TimeWindow =
 
 /**
  * A small button that displays a HH:MM label and opens a Material 3
- * TimePicker dialog on tap. Locale's 24h preference drives the picker mode
- * so users in 12h locales see AM/PM and 24h locales don't.
+ * TimePicker dialog on tap. The user's system clock-format preference
+ * (Settings → Display → Use 24-hour format) drives the picker mode so 12h
+ * users see AM/PM and 24h users see 0-23.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1060,10 +1076,15 @@ private fun TimePill(
     minute: Int,
     onChange: (hour: Int, minute: Int) -> Unit,
 ) {
+    val context = LocalContext.current
+    val use24Hour =
+        android.text.format.DateFormat
+            .is24HourFormat(context)
     var showPicker by remember { mutableStateOf(false) }
 
     OutlinedButton(onClick = { showPicker = true }) {
-        Text("$label  ${"%02d:%02d".format(hour, minute)}")
+        // Locale.ROOT pins Western digits even on Arabic/Persian/Hindi devices.
+        Text("$label  ${String.format(Locale.ROOT, "%02d:%02d", hour, minute)}")
     }
 
     if (showPicker) {
@@ -1071,7 +1092,7 @@ private fun TimePill(
             rememberTimePickerState(
                 initialHour = hour,
                 initialMinute = minute,
-                is24Hour = true,
+                is24Hour = use24Hour,
             )
         AlertDialog(
             onDismissRequest = { showPicker = false },
@@ -1113,6 +1134,16 @@ fun LocationSection(
     var latText by remember(location) { mutableStateOf(location?.latitude?.toString().orEmpty()) }
     var lonText by remember(location) { mutableStateOf(location?.longitude?.toString().orEmpty()) }
     var pasteText by remember(target) { mutableStateOf("") }
+
+    // Clear the input only on terminal Success. Synchronously clearing on
+    // Resolve tap loses the input on Failure — the user couldn't see what
+    // they pasted to retry. We deliberately do NOT clear on Idle/Failure —
+    // user can edit the failed input in place and tap Resolve again.
+    LaunchedEffect(pasteStatus) {
+        if (pasteStatus is PasteStatus.Success) {
+            pasteText = ""
+        }
+    }
 
     fun emitIfComplete() {
         val lat = latText.toDoubleOrNull() ?: return
@@ -1161,10 +1192,7 @@ fun LocationSection(
                 value = pasteText,
                 onValueChange = { pasteText = it },
                 status = pasteStatus,
-                onResolve = {
-                    onPasteForTarget(pasteText, target)
-                    pasteText = ""
-                },
+                onResolve = { onPasteForTarget(pasteText, target) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1378,7 +1406,11 @@ private sealed interface MapPreviewImage {
     ) : MapPreviewImage
 }
 
-private fun Location.renderMapPreviewImage(): ImageBitmap? {
+// suspend so the loop is cooperatively cancellable: every tile fetch is
+// preceded by ensureActive(), so when the user taps the map quickly and
+// produceState cancels the in-flight producer, the loop exits at the next
+// tile boundary instead of running through up to 8 blocking fetches × 5s.
+private suspend fun Location.renderMapPreviewImage(): ImageBitmap? {
     val center = slippyPixel(latitude = latitude, longitude = longitude, zoom = MAP_TILE_ZOOM)
     val left = center.x - MAP_PREVIEW_PIXEL_WIDTH / 2.0
     val top = center.y - MAP_PREVIEW_PIXEL_HEIGHT / 2.0
@@ -1392,6 +1424,7 @@ private fun Location.renderMapPreviewImage(): ImageBitmap? {
 
     for (tileY in firstTileY..lastTileY) {
         for (tileX in firstTileX..lastTileX) {
+            currentCoroutineContext().ensureActive()
             val tile = fetchMapTile(tileX = tileX, tileY = tileY, zoom = MAP_TILE_ZOOM) ?: continue
             val x = (tileX * MAP_TILE_SIZE - left).toFloat()
             val y = (tileY * MAP_TILE_SIZE - top).toFloat()

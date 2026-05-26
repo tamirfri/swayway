@@ -166,7 +166,9 @@ fun SwayWayNavHost(
                                         viewModel.receivePastedTextFor(text, target)
                                     },
                                     onDismissPasteStatus = { viewModel.dismissPasteStatus() },
-                                    onRunDirectionTest = { viewModel.runDirectionTest(it) },
+                                    onRunDirectionTest = { direction, draftConfig ->
+                                        viewModel.runDirectionTest(direction, draftConfig)
+                                    },
                                     onDismissTestStatus = { viewModel.dismissTestStatus(it) },
                                 )
                             },

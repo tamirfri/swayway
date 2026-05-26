@@ -3,6 +3,7 @@ package com.swayway.domain
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /**
  * Outcome of evaluating what to do with a single sampled commute duration.
@@ -48,6 +49,7 @@ fun AppConfig.alertDecision(
     direction: Direction,
     durationSeconds: Int?,
     now: ZonedDateTime,
+    workerState: WorkerState = WorkerState(),
 ): AlertDecision {
     val chatId = telegramChatId
     if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.Skip
@@ -57,7 +59,7 @@ fun AppConfig.alertDecision(
     val durationMinutes = durationSeconds / 60
 
     val firstLoudOfWindow =
-        belowThreshold && !alreadyLoudInTodaysWindow(direction = direction, now = now)
+        belowThreshold && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
 
     return AlertDecision.Log(
         chatId = chatId,
@@ -115,7 +117,9 @@ private fun formatLogLine(
     return "$arrow $durationMinutes min (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
 }
 
-private fun formatHHmm(now: ZonedDateTime): String = "%02d:%02d".format(now.hour, now.minute)
+// Locale.ROOT pins Western digits even on Arabic/Persian/Hindi devices, so
+// downstream tools that grep/regex log lines for HH:MM keep working.
+private fun formatHHmm(now: ZonedDateTime): String = String.format(Locale.ROOT, "%02d:%02d", now.hour, now.minute)
 
 /**
  * True iff [lastLoudAtEpochMillis] is on or after today's active window's
@@ -129,8 +133,9 @@ private fun formatHHmm(now: ZonedDateTime): String = "%02d:%02d".format(now.hour
 private fun AppConfig.alreadyLoudInTodaysWindow(
     direction: Direction,
     now: ZonedDateTime,
+    workerState: WorkerState,
 ): Boolean {
-    val lastLoud = lastLoudAtEpochMillis ?: return false
+    val lastLoud = workerState.lastLoudAtEpochMillis ?: return false
     val window =
         when (direction) {
             Direction.HomeToWork -> homeToWorkWindow

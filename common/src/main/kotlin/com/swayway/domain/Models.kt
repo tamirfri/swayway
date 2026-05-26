@@ -66,6 +66,13 @@ const val MAX_CHECK_INTERVAL_MINUTES: Int = 20
 const val DEFAULT_CHECK_INTERVAL_MINUTES: Int = 10
 const val DEFAULT_ALERT_THRESHOLD_MINUTES: Int = 30
 
+/**
+ * User-owned config. Every field here is set or modified by a UI surface
+ * (or by the share/paste flows the user initiates). The worker reads this
+ * but NEVER writes to it — write back would race with the user's draft and
+ * silently discard in-progress edits. Worker-only bookkeeping lives in
+ * [WorkerState] with its own DataStore.
+ */
 @Serializable
 data class AppConfig(
     val homeLocation: Location? = null,
@@ -80,6 +87,23 @@ data class AppConfig(
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     val alertThresholdMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
+    // Watch-window config (brief §7.1). Single set of weekdays applies to
+    // both directions; each direction gets its own time range. Defaults
+    // mirror the brief: Sun-Thu, 08-11 home→work, 16-20 work→home.
+    val watchWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
+    val homeToWorkWindow: TimeWindow? = TimeWindow.ofHours(startHour = 8, endHour = 11),
+    val workToHomeWindow: TimeWindow? = TimeWindow.ofHours(startHour = 16, endHour = 20),
+)
+
+/**
+ * Worker-owned bookkeeping persisted in its own DataStore. Split off from
+ * [AppConfig] so the worker writing `lastLoudAtEpochMillis` after every
+ * loud Telegram message doesn't churn the upstream `config` flow that
+ * ConfigScreen's draft state depends on. Only the worker writes this; the
+ * UI doesn't observe it.
+ */
+@Serializable
+data class WorkerState(
     // Epoch millis of the most recent *loud* Telegram log message. Drives
     // the "loud once per window-day" rule — every check still sends a
     // message, but only the first one that crosses the threshold each window
@@ -89,12 +113,6 @@ data class AppConfig(
     // message can unpin its predecessor before pinning itself. Null if we've
     // never sent a loud message.
     val lastLoudMessageId: Long? = null,
-    // Watch-window config (brief §7.1). Single set of weekdays applies to
-    // both directions; each direction gets its own time range. Defaults
-    // mirror the brief: Sun-Thu, 08-11 home→work, 16-20 work→home.
-    val watchWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
-    val homeToWorkWindow: TimeWindow? = TimeWindow.ofHours(startHour = 8, endHour = 11),
-    val workToHomeWindow: TimeWindow? = TimeWindow.ofHours(startHour = 16, endHour = 20),
 )
 
 data class Secrets(

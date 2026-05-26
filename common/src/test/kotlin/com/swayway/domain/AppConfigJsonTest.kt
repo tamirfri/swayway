@@ -13,17 +13,30 @@ class AppConfigJsonTest {
             AppConfig(
                 homeLocation = Location(32.0, 34.0, "Home"),
                 workLocation = Location(32.1, 34.1, "Work"),
-                activationRadiusMeters = 250f,
-                checkIntervalMinutes = 20,
+                activationRadiusMeters = 2500f,
+                checkIntervalMinutes = 15,
                 isMonitoringEnabled = true,
                 telegramChatId = "89317086",
                 alertThresholdMinutes = 25,
-                lastLoudAtEpochMillis = 1_700_000_000_000L,
-                lastLoudMessageId = 4242L,
             )
         val encoded = AppConfigJson.encode(config)
         val decoded = AppConfigJson.decode(encoded)
         assertEquals(config, decoded)
+    }
+
+    @Test
+    fun workerStateRoundTrip() {
+        val state = WorkerState(lastLoudAtEpochMillis = 1_700_000_000_000L, lastLoudMessageId = 4242L)
+        val encoded = AppConfigJson.encode(state)
+        val decoded = AppConfigJson.decodeWorkerState(encoded)
+        assertEquals(state, decoded)
+    }
+
+    @Test
+    fun workerStateMalformedFallsBackToDefaults() {
+        assertEquals(WorkerState(), AppConfigJson.decodeWorkerState(null))
+        assertEquals(WorkerState(), AppConfigJson.decodeWorkerState(""))
+        assertEquals(WorkerState(), AppConfigJson.decodeWorkerState("garbage"))
     }
 
     @Test
@@ -54,11 +67,9 @@ class AppConfigJsonTest {
         assertEquals("89317086", decoded.telegramChatId)
         assertEquals(Location(32.0, 34.0, "Home"), decoded.homeLocation)
         assertEquals(Location(32.1, 34.1, "Work"), decoded.workLocation)
-        // New-schema-only fields fall back to AppConfig() defaults.
-        assertEquals(null, decoded.lastLoudAtEpochMillis)
-        assertEquals(null, decoded.lastLoudMessageId)
-        // Field renames (e.g. geofenceRadiusMeters → activationRadiusMeters)
-        // hit the same unknown-key path; the new field gets its default.
+        // Field renames (e.g. geofenceRadiusMeters → activationRadiusMeters
+        // and lastAlertAtEpochMillis → moved to WorkerState entirely) hit the
+        // same unknown-key path; new-schema fields get defaults.
         assertEquals(AppConfig().activationRadiusMeters, decoded.activationRadiusMeters)
     }
 

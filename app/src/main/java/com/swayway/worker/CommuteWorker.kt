@@ -15,6 +15,7 @@ import com.swayway.api.google.Waypoint
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
+import com.swayway.data.WorkerStateRepository
 import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AdaptiveSampler
 import com.swayway.domain.AlertDecision
@@ -44,6 +45,7 @@ class CommuteWorker(
 ) : CoroutineWorker(appContext, workerParams) {
     private val secretRepository = SecretRepository(appContext)
     private val configRepository = ConfigRepository(appContext)
+    private val workerStateRepository = WorkerStateRepository(appContext)
     private val routeHistoryRepository = RouteHistoryRepository(appContext)
     private val locationProvider = FusedLocationProviderImpl(appContext)
     private val sampler = AdaptiveSampler()
@@ -142,7 +144,6 @@ class CommuteWorker(
                 // signal. Send a silent error log instead.
                 sendLog(
                     decision = config.errorLog(direction = direction, error = e, now = now),
-                    config = config,
                     nowEpochMillis = now.toInstant().toEpochMilli(),
                     telegramToken = telegramToken,
                 )
@@ -204,14 +205,18 @@ class CommuteWorker(
             }
 
             val nowZoned = ZonedDateTime.now()
+            // Read fresh worker state for the loud-once gate. Reading right
+            // before the decision (rather than at doWork() start) avoids any
+            // window where two ticks both think they're "first of window".
+            val workerState = workerStateRepository.stateFlow.first()
             sendLog(
                 decision =
                     config.alertDecision(
                         direction = direction,
                         durationSeconds = durationSeconds,
                         now = nowZoned,
+                        workerState = workerState,
                     ),
-                config = config,
                 nowEpochMillis = nowZoned.toInstant().toEpochMilli(),
                 telegramToken = telegramToken,
             )
@@ -233,7 +238,6 @@ class CommuteWorker(
      */
     private suspend fun sendLog(
         decision: AlertDecision,
-        config: AppConfig,
         nowEpochMillis: Long,
         telegramToken: String,
     ) {
@@ -265,21 +269,31 @@ class CommuteWorker(
 
         if (!decision.pinAfterSend) return
 
-        val previousLoudId = config.lastLoudMessageId
+        // Read previousLoudId fresh inside the same DataStore transaction so
+        // we never carry a stale id across the multi-second Telegram I/O.
+        // The transform writes the new id atomically.
         val newLoudId = messageResult.message_id
+        var previousLoudId: Long? = null
+        workerStateRepository.update { current ->
+            previousLoudId = current.lastLoudMessageId
+            current.copy(
+                lastLoudAtEpochMillis = nowEpochMillis,
+                lastLoudMessageId = newLoudId,
+            )
+        }
 
         // Roll the pin: unpin previous loud message (best-effort), pin new.
-        if (previousLoudId != null) {
+        previousLoudId?.let { prevId ->
             try {
                 telegramApi.unpinChatMessage(
                     url = telegramMethodUrl(telegramToken, "unpinChatMessage"),
                     chatId = decision.chatId,
-                    messageId = previousLoudId,
+                    messageId = prevId,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to unpin previous loud message $previousLoudId", e)
+                Log.w(TAG, "Failed to unpin previous loud message $prevId", e)
             }
         }
 
@@ -295,13 +309,6 @@ class CommuteWorker(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to pin loud message $newLoudId", e)
         }
-
-        configRepository.updateConfig(
-            config.copy(
-                lastLoudAtEpochMillis = nowEpochMillis,
-                lastLoudMessageId = newLoudId,
-            ),
-        )
     }
 
     private fun scheduleNextCheck(

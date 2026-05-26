@@ -37,8 +37,13 @@ data class RouteSampleEntity(
             distanceMeters = distanceMeters,
             originName = originName,
             destinationName = destinationName,
-            triggerSource = TriggerSource.valueOf(triggerSource),
-            direction = Direction.valueOf(direction),
+            // Safe lookup: a row written by a future build with a renamed or
+            // added enum value would crash valueOf and terminate the entire
+            // history Flow with no recovery. Fall back to the most-common
+            // value so the UI keeps showing rows; the wrong label is recoverable,
+            // an empty history is not.
+            triggerSource = TriggerSource.entries.firstOrNull { it.name == triggerSource } ?: TriggerSource.Interval,
+            direction = Direction.entries.firstOrNull { it.name == direction } ?: Direction.HomeToWork,
         )
 
     companion object {

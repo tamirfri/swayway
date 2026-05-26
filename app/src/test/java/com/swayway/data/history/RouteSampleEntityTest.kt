@@ -1,8 +1,12 @@
 package com.swayway.data.history
 
+import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
+import com.swayway.domain.TriggerSource
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
 import kotlin.test.assertEquals
 
 /**
@@ -44,4 +48,56 @@ class RouteSampleEntityTest {
 
         assertEquals(original, RouteSampleEntity.fromDomain(original).toDomain())
     }
+
+    @ParameterizedTest
+    @EnumSource(TriggerSource::class)
+    fun triggerSourceRoundTrips(triggerSource: TriggerSource) {
+        val sample = baseSample().copy(triggerSource = triggerSource)
+        assertEquals(sample, RouteSampleEntity.fromDomain(sample).toDomain())
+    }
+
+    @ParameterizedTest
+    @EnumSource(Direction::class)
+    fun directionRoundTrips(direction: Direction) {
+        val sample = baseSample().copy(direction = direction)
+        assertEquals(sample, RouteSampleEntity.fromDomain(sample).toDomain())
+    }
+
+    @Test
+    fun unknownTriggerSourceFallsBackToInterval() {
+        // Future enum rename or downgrade-then-upgrade leaves a row with an
+        // unknown string. valueOf would throw and terminate the entire history
+        // Flow with no recovery; safe lookup falls back to the most-common
+        // value so the UI keeps showing rows.
+        val entity = baseEntity().copy(triggerSource = "FromTheFuture")
+        assertEquals(TriggerSource.Interval, entity.toDomain().triggerSource)
+    }
+
+    @Test
+    fun unknownDirectionFallsBackToHomeToWork() {
+        val entity = baseEntity().copy(direction = "Sideways")
+        assertEquals(Direction.HomeToWork, entity.toDomain().direction)
+    }
+
+    @Test
+    fun emptyEnumStringFallsBackToDefault() {
+        // Defensive: a row with an empty string (e.g. someone manually
+        // edited the DB to clear a value) shouldn't blow up the Flow.
+        val entity = baseEntity().copy(triggerSource = "", direction = "")
+        val domain = entity.toDomain()
+        assertEquals(TriggerSource.Interval, domain.triggerSource)
+        assertEquals(Direction.HomeToWork, domain.direction)
+    }
+
+    private fun baseSample(): RouteSample =
+        RouteSample(
+            timestamp = 1_700_000_000_000L,
+            durationSeconds = 1500,
+            staticDurationSeconds = 1200,
+            distanceMeters = 9000,
+            originName = "Home",
+            destinationName = "Work",
+        )
+
+    private fun baseEntity(): RouteSampleEntity = RouteSampleEntity.fromDomain(baseSample())
 }
