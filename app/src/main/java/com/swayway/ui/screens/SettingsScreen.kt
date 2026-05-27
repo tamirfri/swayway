@@ -37,15 +37,18 @@ import androidx.compose.ui.unit.dp
 import com.swayway.domain.Secrets
 import com.swayway.domain.trimToNull
 import com.swayway.ui.viewmodel.ChatIdDiscovery
+import com.swayway.ui.viewmodel.TelegramChatOpen
 
 @Composable
 fun SettingsScreen(
     currentSecrets: Secrets,
     telegramChatId: String?,
     chatIdDiscovery: ChatIdDiscovery,
+    telegramChatOpen: TelegramChatOpen,
     onTelegramChatIdChanged: (String?) -> Unit,
     onSecretsSaved: (Secrets) -> Unit,
     onDiscoverChatId: () -> Unit,
+    onOpenTelegramChat: () -> Unit,
 ) {
     var savedSecrets by remember(currentSecrets) {
         mutableStateOf(currentSecrets.normalized())
@@ -138,6 +141,17 @@ fun SettingsScreen(
             onDiscover = onDiscoverChatId,
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        TelegramChatButton(
+            status = telegramChatOpen,
+            enabled =
+                savedSecrets.telegramBotToken != null &&
+                    !hasUnsavedChanges &&
+                    telegramChatOpen !is TelegramChatOpen.InFlight,
+            onOpen = onOpenTelegramChat,
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
@@ -151,6 +165,41 @@ fun SettingsScreen(
             Icon(Icons.Rounded.Save, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Save Keys")
+        }
+    }
+}
+
+@Composable
+private fun TelegramChatButton(
+    status: TelegramChatOpen,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+) {
+    Column {
+        OutlinedButton(
+            onClick = onOpen,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+        ) {
+            if (status is TelegramChatOpen.InFlight) {
+                CircularProgressIndicator(
+                    modifier = Modifier.height(20.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Opening Telegram…")
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Open Telegram Chat")
+            }
+        }
+
+        if (status is TelegramChatOpen.Failure) {
+            StatusText(
+                text = status.message,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
@@ -231,9 +280,11 @@ fun SettingsPreview() {
             currentSecrets = Secrets("key", "token"),
             telegramChatId = "123456789",
             chatIdDiscovery = ChatIdDiscovery.Idle,
+            telegramChatOpen = TelegramChatOpen.Idle,
             onTelegramChatIdChanged = {},
             onSecretsSaved = {},
             onDiscoverChatId = {},
+            onOpenTelegramChat = {},
         )
     }
 }

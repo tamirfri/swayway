@@ -9,6 +9,7 @@ import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.TelegramResponse
 import com.swayway.api.telegram.TelegramUser
+import com.swayway.api.telegram.telegramBotChatUrl
 import com.swayway.api.telegram.telegramMethodUrl
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -131,6 +132,14 @@ class ApiModelTest {
         assertEquals(
             "https://api.telegram.org/bot123:abc/sendMessage",
             telegramMethodUrl(" 123:abc ", "sendMessage"),
+        )
+    }
+
+    @Test
+    fun formatsTelegramBotChatUrls() {
+        assertEquals(
+            "https://t.me/swayway_test_bot",
+            telegramBotChatUrl(" @swayway_test_bot "),
         )
     }
 }

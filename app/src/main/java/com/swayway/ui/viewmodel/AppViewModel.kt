@@ -2,6 +2,7 @@ package com.swayway.ui.viewmodel
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import com.swayway.api.google.Waypoint
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.firstPrivateChatId
+import com.swayway.api.telegram.telegramBotChatUrl
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.history.RouteHistoryRepository
@@ -109,6 +111,16 @@ sealed interface ChatIdDiscovery {
     ) : ChatIdDiscovery
 }
 
+sealed interface TelegramChatOpen {
+    data object Idle : TelegramChatOpen
+
+    data object InFlight : TelegramChatOpen
+
+    data class Failure(
+        val message: String,
+    ) : TelegramChatOpen
+}
+
 /**
  * Per-direction status for a manual test run from Settings. Idle while no
  * test is pending; InFlight while the route check is running; Completed
@@ -165,6 +177,9 @@ class AppViewModel(
 
     private val _chatIdDiscovery = MutableStateFlow<ChatIdDiscovery>(ChatIdDiscovery.Idle)
     val chatIdDiscovery: StateFlow<ChatIdDiscovery> = _chatIdDiscovery.asStateFlow()
+
+    private val _telegramChatOpen = MutableStateFlow<TelegramChatOpen>(TelegramChatOpen.Idle)
+    val telegramChatOpen: StateFlow<TelegramChatOpen> = _telegramChatOpen.asStateFlow()
 
     // Per-direction test status — keyed so each button maintains its own
     // Idle/InFlight/Completed independently. Buttons disable on InFlight to
@@ -292,6 +307,57 @@ class AppViewModel(
 
     fun dismissChatIdDiscovery() {
         _chatIdDiscovery.value = ChatIdDiscovery.Idle
+    }
+
+    fun openTelegramChat(context: Context) {
+        viewModelScope.launch {
+            _telegramChatOpen.value = TelegramChatOpen.InFlight
+            val token =
+                withContext(Dispatchers.IO) {
+                    secretRepository.getSecrets().telegramBotToken
+                }
+            if (token.isNullOrBlank()) {
+                _telegramChatOpen.value = TelegramChatOpen.Failure("Save your Telegram bot token first.")
+                return@launch
+            }
+
+            val response =
+                try {
+                    withContext(Dispatchers.IO) {
+                        ApiClientFactory
+                            .createTelegramApi()
+                            .getMe(telegramMethodUrl(token, "getMe"))
+                    }
+                } catch (e: Exception) {
+                    _telegramChatOpen.value =
+                        TelegramChatOpen.Failure("Couldn't reach Telegram: ${e.message ?: "unknown error"}")
+                    return@launch
+                }
+            if (!response.ok) {
+                _telegramChatOpen.value =
+                    TelegramChatOpen.Failure(response.description ?: "Telegram rejected the bot token.")
+                return@launch
+            }
+
+            val username = response.result?.username
+            if (username.isNullOrBlank()) {
+                _telegramChatOpen.value = TelegramChatOpen.Failure("Telegram did not return a bot username.")
+                return@launch
+            }
+
+            try {
+                context.startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(telegramBotChatUrl(username)),
+                    ),
+                )
+                _telegramChatOpen.value = TelegramChatOpen.Idle
+            } catch (e: Exception) {
+                _telegramChatOpen.value =
+                    TelegramChatOpen.Failure("Couldn't open Telegram: ${e.message ?: "unknown error"}")
+            }
+        }
     }
 
     /**

@@ -52,6 +52,7 @@ import com.swayway.domain.Location
 import com.swayway.domain.RouteSample
 import com.swayway.domain.Secrets
 import com.swayway.domain.SetupRequirement
+import com.swayway.domain.TriggerSource
 import com.swayway.domain.dashboardSummary
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.missingSetupRequirements
@@ -278,10 +279,14 @@ private fun DashboardSummaryCard(
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
+            LastRouteSampleValue(
+                sample = latestRecorded,
+                now = now,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
             CurrentIntervalSamples(
                 samples = summary.samples,
                 now = now,
-                latestRecorded = latestRecorded,
             )
         }
     }
@@ -324,7 +329,6 @@ private fun IntervalHeader(interval: DashboardIntervalState) {
 private fun CurrentIntervalSamples(
     samples: DashboardSampleSummary,
     now: ZonedDateTime,
-    latestRecorded: RouteSample?,
 ) {
     if (samples.count == 0) {
         Text(
@@ -332,16 +336,6 @@ private fun CurrentIntervalSamples(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (latestRecorded != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text =
-                    "Latest Recorded: ${latestRecorded.routeEmojiLabel()} " +
-                        "${latestRecorded.durationSeconds.formatSampleDuration()} at ${latestRecorded.clock(now)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         return
     }
 
@@ -382,6 +376,24 @@ private fun CurrentIntervalSamples(
             modifier = Modifier.weight(1f),
         )
     }
+}
+
+@Composable
+private fun LastRouteSampleValue(
+    sample: RouteSample?,
+    now: ZonedDateTime,
+) {
+    Text(
+        text = "Last Route Sample",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = sample?.lastRouteSampleLabel(now) ?: "No samples yet",
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
 }
 
 @Composable
@@ -546,6 +558,16 @@ private fun DashboardIntervalState.intervalDetail(): String =
     }
 
 private fun RouteSample.durationLabel(now: ZonedDateTime): String = "${durationSeconds.formatSampleDuration()} at ${clock(now)}"
+
+internal fun RouteSample.lastRouteSampleLabel(now: ZonedDateTime): String =
+    "${routeEmojiLabel()} ${durationSeconds.formatSampleDuration()} · " +
+        "${clock(now)} · ${triggerSource.dashboardLabel()}"
+
+private fun TriggerSource.dashboardLabel(): String =
+    when (this) {
+        TriggerSource.Interval -> "Interval"
+        TriggerSource.Test -> "Test"
+    }
 
 private fun RouteSample.clock(now: ZonedDateTime): String =
     Instant

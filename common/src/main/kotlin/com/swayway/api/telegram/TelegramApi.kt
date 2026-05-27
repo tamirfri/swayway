@@ -56,3 +56,11 @@ fun telegramMethodUrl(
     require(method.matches(Regex("[A-Za-z0-9_]+"))) { "Telegram method name is invalid" }
     return "https://api.telegram.org/bot${token.trim()}/$method"
 }
+
+// Telegram bot deep links open a conversation by username:
+// https://core.telegram.org/bots/features#deep-linking
+fun telegramBotChatUrl(username: String): String {
+    val normalized = username.trim().removePrefix("@")
+    require(normalized.matches(Regex("[A-Za-z0-9_]+"))) { "Telegram bot username is invalid" }
+    return "https://t.me/$normalized"
+}

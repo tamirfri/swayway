@@ -42,6 +42,7 @@ fun SwayWayNavHost(
     val pasteStatus by viewModel.pasteStatus.collectAsStateWithLifecycle()
     val testStatus by viewModel.testStatus.collectAsStateWithLifecycle()
     val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
+    val telegramChatOpen by viewModel.telegramChatOpen.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentKey = backStack.lastOrNull() ?: Route.Dashboard
     val currentStateKey = routeSaveableStateKey(currentKey)
@@ -170,11 +171,13 @@ fun SwayWayNavHost(
                             currentSecrets = secrets,
                             telegramChatId = config.telegramChatId,
                             chatIdDiscovery = chatIdDiscovery,
+                            telegramChatOpen = telegramChatOpen,
                             onTelegramChatIdChanged = {
                                 viewModel.updateConfig(config.copy(telegramChatId = it))
                             },
                             onSecretsSaved = { viewModel.saveSecrets(it) },
                             onDiscoverChatId = { viewModel.discoverChatId() },
+                            onOpenTelegramChat = { viewModel.openTelegramChat(context) },
                         )
                     }
 
