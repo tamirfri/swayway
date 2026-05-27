@@ -136,17 +136,12 @@ private fun AppConfig.nextSampleAt(
     }
 }
 
-private fun AppConfig.windowFor(direction: Direction): TimeWindow? =
-    when (direction) {
-        Direction.HomeToWork -> homeToWorkWindow
-        Direction.WorkToHome -> workToHomeWindow
-    }
-
 private fun AppConfig.hasEndedWindowToday(now: ZonedDateTime): Boolean {
-    if (now.dayOfWeek !in watchWeekdays) return false
     val minuteOfDay = now.hour * 60 + now.minute
-    return listOfNotNull(homeToWorkWindow, workToHomeWindow)
-        .any { window -> minuteOfDay >= window.endMinuteOfDay }
+    return Direction.entries.any { direction ->
+        now.dayOfWeek in weekdaysFor(direction) &&
+            windowFor(direction)?.let { window -> minuteOfDay >= window.endMinuteOfDay } == true
+    }
 }
 
 private fun AppConfig.upperDelayMinutes(): Int = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES)

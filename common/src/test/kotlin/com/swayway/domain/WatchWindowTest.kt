@@ -58,9 +58,27 @@ class WatchWindowTest {
 
     @Test
     fun activeDirectionIsNullWhenWeekdaysAreEmpty() {
-        val cfg = baseConfig.copy(watchWeekdays = emptySet())
+        val cfg =
+            baseConfig.copy(
+                homeToWorkWeekdays = emptySet(),
+                workToHomeWeekdays = emptySet(),
+            )
         val mondayMorning = aZonedDateTime(dayOfWeekIso = 1, hour = 8, minute = 30)
         assertNull(cfg.activeDirection(mondayMorning))
+    }
+
+    @Test
+    fun activeDirectionUsesDirectionSpecificWeekdays() {
+        val cfg =
+            baseConfig.copy(
+                homeToWorkWeekdays = setOf(DayOfWeek.TUESDAY),
+                workToHomeWeekdays = setOf(DayOfWeek.MONDAY),
+            )
+
+        assertNull(cfg.activeDirection(aZonedDateTime(dayOfWeekIso = 1, hour = 8, minute = 30)))
+        assertEquals(Direction.WorkToHome, cfg.activeDirection(aZonedDateTime(dayOfWeekIso = 1, hour = 17, minute = 0)))
+        assertEquals(Direction.HomeToWork, cfg.activeDirection(aZonedDateTime(dayOfWeekIso = 2, hour = 8, minute = 30)))
+        assertNull(cfg.activeDirection(aZonedDateTime(dayOfWeekIso = 2, hour = 17, minute = 0)))
     }
 
     @Test
@@ -118,8 +136,24 @@ class WatchWindowTest {
 
     @Test
     fun nextWindowStartIsNullWhenNoWeekdays() {
-        val cfg = baseConfig.copy(watchWeekdays = emptySet())
+        val cfg =
+            baseConfig.copy(
+                homeToWorkWeekdays = emptySet(),
+                workToHomeWeekdays = emptySet(),
+            )
         assertNull(cfg.nextWindowStart(aZonedDateTime(1, 8, 0)))
+    }
+
+    @Test
+    fun nextWindowStartUsesDirectionSpecificWeekdays() {
+        val cfg =
+            baseConfig.copy(
+                homeToWorkWeekdays = setOf(DayOfWeek.WEDNESDAY),
+                workToHomeWeekdays = setOf(DayOfWeek.MONDAY),
+            )
+
+        assertEquals(aZonedDateTime(1, 16, 0), cfg.nextWindowStart(aZonedDateTime(1, 12, 30)))
+        assertEquals(aZonedDateTime(3, 8, 0), cfg.nextWindowStart(aZonedDateTime(1, 22, 0)))
     }
 
     @Test

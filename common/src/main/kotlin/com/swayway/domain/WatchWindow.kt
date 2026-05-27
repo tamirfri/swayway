@@ -1,6 +1,5 @@
 package com.swayway.domain
 
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -20,11 +19,11 @@ import java.time.ZonedDateTime
  * smell rather than a normal state.
  */
 fun AppConfig.activeDirection(now: ZonedDateTime): Direction? {
-    if (now.dayOfWeek !in watchWeekdays) return null
     val nowLocal = now.toLocalTime()
-    if (homeToWorkWindow?.contains(nowLocal) == true) return Direction.HomeToWork
-    if (workToHomeWindow?.contains(nowLocal) == true) return Direction.WorkToHome
-    return null
+    return DirectionSearchOrder.firstOrNull { direction ->
+        now.dayOfWeek in weekdaysFor(direction) &&
+            windowFor(direction)?.contains(nowLocal) == true
+    }
 }
 
 /**
@@ -35,16 +34,20 @@ fun AppConfig.activeDirection(now: ZonedDateTime): Direction? {
  * effectively stop scheduling itself.
  */
 fun AppConfig.nextWindowStart(now: ZonedDateTime): ZonedDateTime? {
-    if (watchWeekdays.isEmpty()) return null
-    if (homeToWorkWindow == null && workToHomeWindow == null) return null
+    val hasAnyConfiguredWindow =
+        DirectionSearchOrder.any { direction ->
+            weekdaysFor(direction).isNotEmpty() && windowFor(direction) != null
+        }
+    if (!hasAnyConfiguredWindow) {
+        return null
+    }
 
     // Search this day, then up to six more days. After 7 candidate days we
-    // would have come back to the same weekday; if none matched, no window
-    // exists at all (already covered by the empty checks above, but the
+    // would have come back to the same weekday; if none matched, no direction
+    // can open at all (already covered by the empty checks above, but the
     // bound makes the loop terminating regardless of config shape).
     repeat(8) { offsetDays ->
         val candidateDay = now.plusDays(offsetDays.toLong())
-        if (candidateDay.dayOfWeek !in watchWeekdays) return@repeat
         val candidateStart = earliestStartOnOrAfter(now, candidateDay)
         if (candidateStart != null) return candidateStart
     }
@@ -63,21 +66,25 @@ private fun AppConfig.earliestStartOnOrAfter(
 ): ZonedDateTime? {
     val isToday = candidateDay.toLocalDate() == now.toLocalDate()
     val starts =
-        listOfNotNull(
-            homeToWorkWindow?.startMinuteOfDay,
-            workToHomeWindow?.startMinuteOfDay,
-        ).sorted()
-    for (startMinute in starts) {
-        val candidate =
-            candidateDay
-                .withHour(startMinute / 60)
-                .withMinute(startMinute % 60)
-                .withSecond(0)
-                .withNano(0)
+        DirectionSearchOrder
+            .mapNotNull { direction ->
+                val window = windowFor(direction) ?: return@mapNotNull null
+                if (candidateDay.dayOfWeek !in weekdaysFor(direction)) return@mapNotNull null
+                candidateDay.atMinuteOfDay(window.startMinuteOfDay)
+            }.sorted()
+    for (candidate in starts) {
         if (!isToday || !candidate.isBefore(now)) return candidate
     }
     return null
 }
+
+private val DirectionSearchOrder: List<Direction> = listOf(Direction.HomeToWork, Direction.WorkToHome)
+
+private fun ZonedDateTime.atMinuteOfDay(minuteOfDay: Int): ZonedDateTime =
+    withHour(minuteOfDay / 60)
+        .withMinute(minuteOfDay % 60)
+        .withSecond(0)
+        .withNano(0)
 
 /**
  * True iff [time] is in the half-open interval [start, end). Half-open
@@ -98,13 +105,3 @@ fun AppConfig.minutesUntilNextWindow(now: ZonedDateTime): Long? {
     val next = nextWindowStart(now) ?: return null
     return Duration.between(now, next).toMinutes().coerceAtLeast(0)
 }
-
-// Re-export for tests that want the default Sun-Thu set without rebuilding it.
-internal val DefaultWatchWeekdays: Set<DayOfWeek> =
-    setOf(
-        DayOfWeek.SUNDAY,
-        DayOfWeek.MONDAY,
-        DayOfWeek.TUESDAY,
-        DayOfWeek.WEDNESDAY,
-        DayOfWeek.THURSDAY,
-    )

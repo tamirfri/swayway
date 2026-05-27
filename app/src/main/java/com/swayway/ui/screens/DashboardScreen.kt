@@ -20,14 +20,17 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -264,8 +267,7 @@ private fun DashboardSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SummaryValue(
-                    label = "Next Sample",
+                NextSampleValue(
                     value = summary.nextSampleLabel(now, isReady, monitoringEnabled),
                     modifier = Modifier.weight(1f),
                 )
@@ -378,6 +380,61 @@ private fun CurrentIntervalSamples(
             label = "Samples",
             value = samples.count.toString(),
             modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun NextSampleValue(
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Next Sample",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { showInfo = true },
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = "About adaptive sampling",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text("Adaptive sampling") },
+            text = {
+                Text(
+                    "Inside a watch window, SwayWay uses the route duration and your threshold " +
+                        "to choose the next check. If the route is already good enough, or the " +
+                        "duration is unavailable, it waits for the max interval. If traffic is " +
+                        "still above the threshold, it checks again around the time the route " +
+                        "could cross it, clamped between 1 minute and your max interval. Outside " +
+                        "watch windows, it sleeps until the next window.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text("Got it") }
+            },
         )
     }
 }

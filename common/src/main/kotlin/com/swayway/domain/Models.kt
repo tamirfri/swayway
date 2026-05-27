@@ -87,13 +87,26 @@ data class AppConfig(
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     val alertThresholdMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
-    // Watch-window config (brief §7.1). Single set of weekdays applies to
-    // both directions; each direction gets its own time range. Defaults
-    // mirror the brief: Sun-Thu, 08-11 home→work, 16-20 work→home.
-    val watchWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
+    // Watch-window config (brief §7.1). Each direction owns its weekdays and
+    // time range. Defaults mirror the brief: Sun-Thu, 08-11 home->work,
+    // 16-20 work->home.
+    val homeToWorkWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
+    val workToHomeWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
     val homeToWorkWindow: TimeWindow? = TimeWindow.ofHours(startHour = 8, endHour = 11),
     val workToHomeWindow: TimeWindow? = TimeWindow.ofHours(startHour = 16, endHour = 20),
 )
+
+internal fun AppConfig.weekdaysFor(direction: Direction): Set<DayOfWeek> =
+    when (direction) {
+        Direction.HomeToWork -> homeToWorkWeekdays
+        Direction.WorkToHome -> workToHomeWeekdays
+    }
+
+internal fun AppConfig.windowFor(direction: Direction): TimeWindow? =
+    when (direction) {
+        Direction.HomeToWork -> homeToWorkWindow
+        Direction.WorkToHome -> workToHomeWindow
+    }
 
 /**
  * Worker-owned bookkeeping persisted in its own DataStore. Split off from

@@ -1,10 +1,14 @@
 package com.swayway.domain
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.time.DayOfWeek
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class AppConfigJsonTest {
     @Test
@@ -18,6 +22,8 @@ class AppConfigJsonTest {
                 isMonitoringEnabled = true,
                 telegramChatId = "89317086",
                 alertThresholdMinutes = 25,
+                homeToWorkWeekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+                workToHomeWeekdays = setOf(DayOfWeek.THURSDAY),
             )
         val encoded = AppConfigJson.encode(config)
         val decoded = AppConfigJson.decode(encoded)
@@ -44,6 +50,9 @@ class AppConfigJsonTest {
         // The exact shape of a v1 (cooldown era) blob written by the previous
         // app version. Without ignoreUnknownKeys=true this throws and the
         // user loses every populated field on first launch of the new build.
+        // The old shared watchWeekdays field is intentionally not migrated:
+        // it is unknown to the current schema, so each direction falls back
+        // to the current default weekdays.
         val v1Json =
             """
             {
@@ -71,6 +80,8 @@ class AppConfigJsonTest {
         // and lastAlertAtEpochMillis → moved to WorkerState entirely) hit the
         // same unknown-key path; new-schema fields get defaults.
         assertEquals(AppConfig().activationRadiusMeters, decoded.activationRadiusMeters)
+        assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)
+        assertEquals(AppConfig().workToHomeWeekdays, decoded.workToHomeWeekdays)
     }
 
     @Test
@@ -87,7 +98,24 @@ class AppConfigJsonTest {
         val decoded = AppConfigJson.decode(v0Json)
         assertEquals(Location(1.0, 2.0, "X"), decoded.homeLocation)
         assertEquals(AppConfig().alertThresholdMinutes, decoded.alertThresholdMinutes)
-        assertEquals(AppConfig().watchWeekdays, decoded.watchWeekdays)
+        assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)
+        assertEquals(AppConfig().workToHomeWeekdays, decoded.workToHomeWeekdays)
+    }
+
+    @Test
+    fun encodeWritesOnlyCurrentWeekdaySchema() {
+        val encoded =
+            AppConfigJson.encode(
+                AppConfig(
+                    homeToWorkWeekdays = setOf(DayOfWeek.MONDAY),
+                    workToHomeWeekdays = setOf(DayOfWeek.TUESDAY),
+                ),
+            )
+        val keys = Json.parseToJsonElement(encoded).jsonObject.keys
+
+        assertTrue("watchWeekdays" !in keys)
+        assertTrue("homeToWorkWeekdays" in keys)
+        assertTrue("workToHomeWeekdays" in keys)
     }
 
     @ParameterizedTest

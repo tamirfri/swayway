@@ -891,12 +891,9 @@ private fun LocationsHintCard() {
 }
 
 /**
- * Watch-windows editor: a weekday chip row plus one time-range row per
- * direction. The shared weekday set applies to both directions — the brief
- * frames "watch on these days" as one user concept, and exposing per-direction
- * weekdays would 2× the controls without a real-world commute pattern that
- * needs them. Each direction's window is independently nullable via the
- * Switch — toggling off means "don't ever watch this direction".
+ * Watch-windows editor: one weekday chip row and one time-range row per
+ * direction. A direction with no selected days or no time window has no watch
+ * window.
  */
 @Composable
 private fun WatchWindowsSection(
@@ -918,25 +915,12 @@ private fun WatchWindowsSection(
 
     Spacer(modifier = Modifier.height(12.dp))
 
-    SettingHeader(
-        icon = Icons.Rounded.CalendarMonth,
-        label = "Weekdays",
-        infoTitle = "Watch weekdays",
-        infoBody =
-            "Days SwayWay watches your commute. Tap a chip to toggle. The " +
-                "same set applies to both directions.",
-    )
-    WeekdayChipRow(
-        selected = config.watchWeekdays,
-        onChanged = { onConfigChanged(config.copy(watchWeekdays = it)) },
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
     DirectionWindowRow(
         title = "Home → Work",
         direction = Direction.HomeToWork,
+        weekdays = config.homeToWorkWeekdays,
         window = config.homeToWorkWindow,
+        onWeekdaysChanged = { onConfigChanged(config.copy(homeToWorkWeekdays = it)) },
         onWindowChanged = { onConfigChanged(config.copy(homeToWorkWindow = it)) },
     )
 
@@ -945,7 +929,9 @@ private fun WatchWindowsSection(
     DirectionWindowRow(
         title = "Work → Home",
         direction = Direction.WorkToHome,
+        weekdays = config.workToHomeWeekdays,
         window = config.workToHomeWindow,
+        onWeekdaysChanged = { onConfigChanged(config.copy(workToHomeWeekdays = it)) },
         onWindowChanged = { onConfigChanged(config.copy(workToHomeWindow = it)) },
     )
 }
@@ -993,17 +979,19 @@ private val WeekdayDisplayOrder: List<DayOfWeek> =
 private fun DayOfWeek.shortLabel(locale: Locale): String = getDisplayName(TextStyle.SHORT, locale)
 
 /**
- * One direction's row: a Switch toggles whether the direction is watched at
- * all (null window = never), and two time pills open Material 3 TimePicker
- * dialogs for start/end. Disabling a direction preserves the user's last
- * configured times — re-enabling restores them rather than snapping to a
+ * One direction's row: weekday chips choose the active days, a Switch toggles
+ * whether the direction has a time window, and two time pills open Material 3
+ * TimePicker dialogs for start/end. Disabling the window preserves the user's
+ * last configured times — re-enabling restores them rather than snapping to a
  * default the user might not want.
  */
 @Composable
 private fun DirectionWindowRow(
     title: String,
     direction: Direction,
+    weekdays: Set<DayOfWeek>,
     window: TimeWindow?,
+    onWeekdaysChanged: (Set<DayOfWeek>) -> Unit,
     onWindowChanged: (TimeWindow?) -> Unit,
 ) {
     // Remember the last non-null window per direction so toggling the switch
@@ -1038,7 +1026,25 @@ private fun DirectionWindowRow(
     }
 
     if (window != null) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Days",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
+        WeekdayChipRow(
+            selected = weekdays,
+            onChanged = onWeekdaysChanged,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

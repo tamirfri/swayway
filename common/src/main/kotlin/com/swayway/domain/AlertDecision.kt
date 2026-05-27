@@ -126,11 +126,7 @@ private fun AppConfig.alreadyLoudInTodaysWindow(
     workerState: WorkerState,
 ): Boolean {
     val lastLoud = workerState.lastLoudAtEpochMillis ?: return false
-    val window =
-        when (direction) {
-            Direction.HomeToWork -> homeToWorkWindow
-            Direction.WorkToHome -> workToHomeWindow
-        } ?: return true
+    val window = windowFor(direction) ?: return true
 
     val windowStartLocal = LocalTime.of(window.startHour, window.startMinute)
     val windowStartInstant =

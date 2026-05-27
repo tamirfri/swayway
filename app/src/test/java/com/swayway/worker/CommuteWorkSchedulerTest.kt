@@ -47,7 +47,8 @@ class CommuteWorkSchedulerTest {
                 homeLocation = if (hasHome) Location(32.0, 34.0, "Home") else null,
                 workLocation = if (hasWork) Location(32.1, 34.1, "Work") else null,
                 isMonitoringEnabled = monitoring,
-                watchWeekdays = weekdays(weekdays),
+                homeToWorkWeekdays = weekdays(weekdays),
+                workToHomeWeekdays = weekdays(weekdays),
                 homeToWorkWindow = window(homeWindow),
                 workToHomeWindow = window(workWindow),
             )
@@ -104,7 +105,7 @@ class CommuteWorkSchedulerTest {
                     workToHomeWindow = TimeWindow.ofHours(16, 20),
                 )
             val changedHomeToWork = original.copy(homeToWorkWindow = TimeWindow.ofHours(10, 13))
-            val changedWeekdays = changedHomeToWork.copy(watchWeekdays = setOf(DayOfWeek.SUNDAY))
+            val changedWeekdays = changedHomeToWork.copy(homeToWorkWeekdays = setOf(DayOfWeek.SUNDAY))
 
             listOf(original, changedHomeToWork, changedWeekdays)
                 .asFlow()
