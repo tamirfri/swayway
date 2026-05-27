@@ -56,8 +56,6 @@ fun AppConfig.alertDecision(
 
     val thresholdSeconds = alertThresholdMinutes * 60
     val belowThreshold = durationSeconds <= thresholdSeconds
-    val durationMinutes = durationSeconds / 60
-
     val firstLoudOfWindow =
         belowThreshold && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
 
@@ -66,7 +64,7 @@ fun AppConfig.alertDecision(
         text =
             formatLogLine(
                 direction = direction,
-                durationMinutes = durationMinutes,
+                durationSeconds = durationSeconds,
                 thresholdMinutes = alertThresholdMinutes,
                 belowThreshold = belowThreshold,
                 now = now,
@@ -99,14 +97,14 @@ fun AppConfig.errorLog(
 
 private fun formatLogLine(
     direction: Direction,
-    durationMinutes: Int,
+    durationSeconds: Int,
     thresholdMinutes: Int,
     belowThreshold: Boolean,
     now: ZonedDateTime,
 ): String {
     val arrow = direction.compactRouteEmojiLabel()
     val status = if (belowThreshold) "✅" else "⚠️"
-    return "$arrow $durationMinutes min (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
+    return "$arrow ${durationSeconds.formatSampleDuration()} (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
 }
 
 // Locale.ROOT pins Western digits even on Arabic/Persian/Hindi devices, so

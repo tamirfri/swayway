@@ -20,8 +20,9 @@ class AdaptiveSamplerTest {
     @ParameterizedTest(name = "[{index}] route={0}s, threshold={1}s -> {2}s")
     @CsvSource(
         // route(s) | threshold(s) | expected(s)
-        // At threshold clamps to minimum delay.
-        "  1800,      1800,           60",
+        // Below or at threshold backs off to the upper limit.
+        "  1500,      1800,          600",
+        "  1800,      1800,          600",
         // Slightly above threshold clamps to min.
         "  1830,      1800,           60",
         // Far above threshold clamps to maximum delay.
@@ -97,8 +98,9 @@ class AdaptiveSamplerTest {
         // Null/invalid Routes duration falls back to max delay.
         "       ,     30,              10.0",
         "broken,      30,              10.0",
-        // At or below threshold clamps to min delay.
-        "1800s,       30,               1.0",
+        // At or below threshold backs off to the upper limit.
+        "1500s,       30,              10.0",
+        "1800s,       30,              10.0",
         // Fractional minutes are preserved through the string adapter.
         "1890s,       30,               1.5",
     )

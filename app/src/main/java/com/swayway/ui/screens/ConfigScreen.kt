@@ -91,6 +91,7 @@ import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.TimeWindow
 import com.swayway.domain.compactRouteEmojiLabel
+import com.swayway.domain.formatSampleDuration
 import com.swayway.permissions.BackgroundAccess
 import com.swayway.permissions.LocationPermissions
 import com.swayway.ui.viewmodel.PasteStatus
@@ -692,7 +693,7 @@ internal fun DirectionTestResult.userMessage(direction: Direction): String =
         }
 
         is DirectionTestResult.Success -> {
-            "$durationMinutes min ✅"
+            "${durationSeconds.formatSampleDuration()} ✅"
         }
     }
 

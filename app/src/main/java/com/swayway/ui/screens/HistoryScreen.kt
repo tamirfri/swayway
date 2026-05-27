@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.swayway.domain.History
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
+import com.swayway.domain.formatSampleDuration
 import com.swayway.ui.routeEmojiLabel
 import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
@@ -300,7 +301,7 @@ fun SampleItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = sample.durationSeconds.formatDuration(),
+                text = sample.durationSeconds.formatSampleDuration(),
                 style = MaterialTheme.typography.titleSmall,
                 color =
                     when {
@@ -371,16 +372,6 @@ private fun HistoryLabel(
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
         )
-    }
-}
-
-private fun Int.formatDuration(): String {
-    val minutes = this / 60
-    val seconds = this % 60
-    return if (seconds == 0) {
-        "${minutes}m"
-    } else {
-        "${minutes}m ${seconds}s"
     }
 }
 

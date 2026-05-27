@@ -57,9 +57,9 @@ There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-open
 3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes a `RouteSample` to Room, optionally sends a Telegram alert (then pins it silently to suppress the second notification), and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
 4. **Adaptive sampling formula** (see [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
    ```
-   delay = clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
+   delay = routeDuration <= threshold ? maxCheckDelay : clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
    ```
-   Defaults: `minCheckDelay = 1 minute`, `maxCheckDelay = 10 minutes`. Fractional minutes allowed. If duration is unknown, return `maxDelay`. If duration is at or below threshold, return `minDelay`. Theory: time-to-threshold — if travel time is far above threshold, a useful state change is unlikely before roughly the difference has had time to disappear.
+   Defaults: `minCheckDelay = 1 minute`, `maxCheckDelay = 10 minutes`. Fractional minutes allowed. If duration is unknown, return `maxDelay`. If duration is at or below threshold, return `maxDelay` because the route is already good enough. Otherwise use time-to-threshold — if travel time is far above threshold, a useful state change is unlikely before roughly the difference has had time to disappear.
 5. **Persistence split**:
    - DataStore Preferences holds `AppConfig` as a JSON blob — non-secret config only ([ConfigRepository.kt](app/src/main/java/com/swayway/data/ConfigRepository.kt)).
    - SharedPreferences + `CryptoManager` (Android Keystore AES) holds encrypted Google key + Telegram bot token ([SecretRepository.kt](app/src/main/java/com/swayway/security/SecretRepository.kt)).

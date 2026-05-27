@@ -21,6 +21,7 @@ import com.swayway.domain.AdaptiveSampler
 import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
+import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.activeDirection
@@ -48,7 +49,6 @@ class CommuteWorker(
     private val workerStateRepository = WorkerStateRepository(appContext)
     private val routeHistoryRepository = RouteHistoryRepository(appContext)
     private val locationProvider = FusedLocationProviderImpl(appContext)
-    private val sampler = AdaptiveSampler()
 
     private val googleApi = ApiClientFactory.createGoogleRoutesApi()
     private val telegramApi = ApiClientFactory.createTelegramApi()
@@ -152,7 +152,7 @@ class CommuteWorker(
 
         // Reschedule via AdaptiveSampler so a transient outage doesn't kill
         // the chain. The sampler returns maxDelay when duration is null.
-        scheduleNextCheck(duration = duration, threshold = config.alertThresholdMinutes.minutes)
+        scheduleNextCheck(config = config, duration = duration, threshold = config.alertThresholdMinutes.minutes)
         return Result.success()
     }
 
@@ -312,9 +312,14 @@ class CommuteWorker(
     }
 
     private fun scheduleNextCheck(
+        config: AppConfig,
         duration: Duration?,
         threshold: Duration,
     ) {
+        val sampler =
+            AdaptiveSampler(
+                maxDelay = config.checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes,
+            )
         val nextDelay = sampler.calculateNextDelay(routeDuration = duration, threshold = threshold)
         Log.d(TAG, "Scheduling next check in $nextDelay")
 

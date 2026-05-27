@@ -21,7 +21,6 @@ import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.History
 import com.swayway.domain.LocationProvider
 import com.swayway.domain.LocationTarget
-import com.swayway.domain.OkHttpShortLinkExpander
 import com.swayway.domain.PlaceNameResolver
 import com.swayway.domain.RouteSample
 import com.swayway.domain.Secrets
@@ -29,7 +28,9 @@ import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.compactRouteEmojiLabel
+import com.swayway.domain.defaultShortLinkExpander
 import com.swayway.domain.directionTestGate
+import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.resolveSharedLocation
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
@@ -47,7 +48,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import java.io.File
 
 /**
@@ -131,7 +131,7 @@ class AppViewModel(
     private val routeHistoryRepository: RouteHistoryRepository,
     private val locationProvider: LocationProvider,
     private val commuteWorkScheduler: CommuteWorkScheduler = CommuteWorkScheduler.Noop,
-    private val shortLinkExpander: ShortLinkExpander = OkHttpShortLinkExpander(OkHttpClient()),
+    private val shortLinkExpander: ShortLinkExpander = defaultShortLinkExpander(),
     private val placeNameResolver: PlaceNameResolver = PlaceNameResolver { null },
 ) : ViewModel() {
     init {
@@ -403,7 +403,7 @@ class AppViewModel(
         // accompanied by a missing Telegram entry. The chat record is the
         // canonical observability artifact; Room is the secondary copy.
         val arrow = direction.compactRouteEmojiLabel()
-        val message = "$arrow ${durationSeconds / 60} min · test"
+        val message = "$arrow ${durationSeconds.formatSampleDuration()} · test"
         try {
             ApiClientFactory.createTelegramApi().sendMessage(
                 url = telegramMethodUrl(telegramToken, "sendMessage"),
@@ -434,7 +434,7 @@ class AppViewModel(
                 direction = direction,
             ),
         )
-        return DirectionTestResult.Success(durationMinutes = durationSeconds / 60)
+        return DirectionTestResult.Success(durationSeconds = durationSeconds)
     }
 
     fun saveSecrets(secrets: Secrets) {

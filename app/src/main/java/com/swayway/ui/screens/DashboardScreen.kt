@@ -1,5 +1,6 @@
 package com.swayway.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
@@ -29,7 +29,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,13 +41,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.AppConfig
+import com.swayway.domain.DashboardIntervalState
+import com.swayway.domain.DashboardSampleSummary
+import com.swayway.domain.DashboardSummary
 import com.swayway.domain.History
 import com.swayway.domain.Location
 import com.swayway.domain.RouteSample
 import com.swayway.domain.Secrets
 import com.swayway.domain.SetupRequirement
+import com.swayway.domain.dashboardSummary
+import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.missingSetupRequirements
 import com.swayway.ui.routeEmojiLabel
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun DashboardScreen(
@@ -58,6 +72,8 @@ fun DashboardScreen(
     val missingItems = remember(config, secrets) { config.missingSetupRequirements(secrets) }
     val isReady = missingItems.isEmpty()
     val canToggleMonitoring = isReady || config.isMonitoringEnabled
+    val now = rememberDashboardNow()
+    val summary = remember(config, history, now) { config.dashboardSummary(history = history, now = now) }
 
     Column(
         modifier =
@@ -141,57 +157,20 @@ fun DashboardScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Last Check Result",
+            text = "Summary",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.secondary,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                if (lastSample != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DirectionsCar, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${lastSample.durationSeconds / 60} min",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
-                    if (lastSample.delaySeconds > 0) {
-                        Text(
-                            text = "+${lastSample.delaySeconds / 60} min delay",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = lastSample.routeEmojiLabel(),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Info, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text =
-                                if (isReady) {
-                                    "No checks recorded yet."
-                                } else {
-                                    "History will appear after setup is complete."
-                                },
-                        )
-                    }
-                }
-            }
-        }
+        DashboardSummaryCard(
+            summary = summary,
+            now = now,
+            isReady = isReady,
+            monitoringEnabled = config.isMonitoringEnabled,
+            latestRecorded = lastSample,
+        )
     }
 }
 
@@ -266,6 +245,175 @@ private fun SetupRow(item: SetupRequirement) {
     Spacer(modifier = Modifier.height(6.dp))
 }
 
+@Composable
+private fun DashboardSummaryCard(
+    summary: DashboardSummary,
+    now: ZonedDateTime,
+    isReady: Boolean,
+    monitoringEnabled: Boolean,
+    latestRecorded: RouteSample?,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            IntervalHeader(summary.interval)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SummaryValue(
+                    label = "Next sample",
+                    value = summary.nextSampleLabel(now, isReady, monitoringEnabled),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryValue(
+                    label = summary.interval.boundaryLabel(),
+                    value = summary.interval.boundaryValue(now),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            CurrentIntervalSamples(
+                samples = summary.samples,
+                now = now,
+                latestRecorded = latestRecorded,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IntervalHeader(interval: DashboardIntervalState) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Info, contentDescription = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+            Text(
+                text =
+                    when (interval) {
+                        is DashboardIntervalState.Inside -> {
+                            "Current interval"
+                        }
+
+                        is DashboardIntervalState.Outside -> {
+                            if (interval.afterInterval) {
+                                "Last interval"
+                            } else {
+                                "Next interval"
+                            }
+                        }
+                    },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = interval.intervalDetail(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurrentIntervalSamples(
+    samples: DashboardSampleSummary,
+    now: ZonedDateTime,
+    latestRecorded: RouteSample?,
+) {
+    if (samples.count == 0) {
+        Text(
+            text = "No samples in this interval yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (latestRecorded != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text =
+                    "Latest recorded: ${latestRecorded.routeEmojiLabel()} " +
+                        "${latestRecorded.durationSeconds.formatSampleDuration()} at ${latestRecorded.clock(now)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    Text(
+        text = "Current interval samples",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SummaryValue(
+            label = "Latest",
+            value = samples.latest?.durationLabel(now).orEmpty(),
+            modifier = Modifier.weight(1f),
+        )
+        SummaryValue(
+            label = "Fastest",
+            value = samples.fastest?.durationLabel(now).orEmpty(),
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Spacer(modifier = Modifier.height(10.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SummaryValue(
+            label = "Slowest",
+            value = samples.slowest?.durationLabel(now).orEmpty(),
+            modifier = Modifier.weight(1f),
+        )
+        SummaryValue(
+            label = "Samples",
+            value = samples.count.toString(),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun SummaryValue(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun rememberDashboardNow(): ZonedDateTime {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(DASHBOARD_CLOCK_TICK_MILLIS)
+            now = ZonedDateTime.now()
+        }
+    }
+    return now
+}
+
 @Preview(showBackground = true)
 @Composable
 fun DashboardPreview() {
@@ -298,3 +446,85 @@ fun DashboardPreview() {
         )
     }
 }
+
+private fun DashboardSummary.nextSampleLabel(
+    now: ZonedDateTime,
+    isReady: Boolean,
+    monitoringEnabled: Boolean,
+): String =
+    when {
+        !isReady -> "Setup needed"
+        !monitoringEnabled -> "Paused"
+        else -> nextSampleAt?.relativeLabel(now) ?: "Not scheduled"
+    }
+
+private fun DashboardIntervalState.boundaryLabel(): String =
+    when (this) {
+        is DashboardIntervalState.Inside -> "Current interval ends"
+        is DashboardIntervalState.Outside -> "Next interval"
+    }
+
+private fun DashboardIntervalState.boundaryValue(now: ZonedDateTime): String =
+    when (this) {
+        is DashboardIntervalState.Inside -> endAt.relativeLabel(now)
+        is DashboardIntervalState.Outside -> nextStartAt?.relativeLabel(now) ?: "Not configured"
+    }
+
+private fun DashboardIntervalState.intervalDetail(): String =
+    when (this) {
+        is DashboardIntervalState.Inside -> {
+            "Current ${direction.routeEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
+        }
+
+        is DashboardIntervalState.Outside -> {
+            val startAt = nextStartAt
+            val endAt = nextEndAt
+            val direction = nextDirection
+            if (startAt == null || endAt == null || direction == null) {
+                "No intervals configured"
+            } else {
+                "Next ${direction.routeEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
+            }
+        }
+    }
+
+private fun RouteSample.durationLabel(now: ZonedDateTime): String = "${durationSeconds.formatSampleDuration()} at ${clock(now)}"
+
+private fun RouteSample.clock(now: ZonedDateTime): String =
+    Instant
+        .ofEpochMilli(timestamp)
+        .atZone(now.zone)
+        .clock()
+
+private fun ZonedDateTime.relativeLabel(now: ZonedDateTime): String {
+    val relative = relativeUntil(target = this, now = now)
+    return if (relative == "now") {
+        "now (${clock()})"
+    } else {
+        "$relative at ${clock()}"
+    }
+}
+
+private fun relativeUntil(
+    target: ZonedDateTime,
+    now: ZonedDateTime,
+): String {
+    val seconds = Duration.between(now, target).seconds
+    if (seconds <= 0) return "now"
+    val minutes = (seconds + 59) / 60
+    if (minutes < MINUTES_PER_HOUR) return "in ${minutes}m"
+
+    val hours = minutes / MINUTES_PER_HOUR
+    val remainingMinutes = minutes % MINUTES_PER_HOUR
+    return if (remainingMinutes == 0L) {
+        "in ${hours}h"
+    } else {
+        "in ${hours}h ${remainingMinutes}m"
+    }
+}
+
+private fun ZonedDateTime.clock(): String = CLOCK_FORMAT.format(this)
+
+private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private const val MINUTES_PER_HOUR = 60L
+private const val DASHBOARD_CLOCK_TICK_MILLIS = 30_000L

@@ -39,6 +39,6 @@ sealed interface DirectionTestResult {
 
     /** Successful test run; the route duration the API returned. */
     data class Success(
-        val durationMinutes: Int,
+        val durationSeconds: Int,
     ) : DirectionTestResult
 }

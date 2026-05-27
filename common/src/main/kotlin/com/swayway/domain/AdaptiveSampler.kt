@@ -20,7 +20,7 @@ class AdaptiveSampler(
         if (routeDuration == null) return maxDelay
 
         val rawDelay = routeDuration - threshold
-        if (rawDelay <= Duration.ZERO) return minDelay
+        if (rawDelay <= Duration.ZERO) return maxDelay
 
         return rawDelay.coerceIn(minDelay, maxDelay)
     }

@@ -124,7 +124,6 @@ dependencies {
     implementation("androidx.work:work-runtime:2.11.2")
     implementation(libs.coroutines.core)
     implementation(libs.serialization.core)
-    implementation(libs.okhttp)
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
     runtimeOnly(libs.coroutines.android)

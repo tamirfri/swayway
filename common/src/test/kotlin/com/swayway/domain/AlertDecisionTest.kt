@@ -58,10 +58,23 @@ class AlertDecisionTest {
         assertTrue(decision.loud)
         assertTrue(decision.pinAfterSend)
         assertEquals("12345", decision.chatId)
-        assertTrue(decision.text.contains("25 min"))
+        assertTrue(decision.text.contains("25m 0s"))
         assertTrue(decision.text.contains("threshold 30"))
         assertTrue(decision.text.contains("✅"))
         assertTrue(decision.text.contains(Direction.HomeToWork.compactRouteEmojiLabel()))
+    }
+
+    @Test
+    fun logLineKeepsNonZeroSeconds() {
+        val decision =
+            readyConfig.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = 25 * 60 + 7,
+                now = configuredAt,
+            )
+
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(decision.text.contains("25m 7s"))
     }
 
     @Test

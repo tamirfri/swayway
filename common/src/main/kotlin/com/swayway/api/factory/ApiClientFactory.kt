@@ -36,11 +36,9 @@ object ApiClientFactory {
     private val googleRoutesApi: GoogleRoutesApi by lazy { buildGoogleRoutesApi(defaultClient) }
     private val telegramApi: TelegramApi by lazy { buildTelegramApi(defaultClient) }
 
-    fun createGoogleRoutesApi(client: OkHttpClient = defaultClient): GoogleRoutesApi =
-        if (client === defaultClient) googleRoutesApi else buildGoogleRoutesApi(client)
+    fun createGoogleRoutesApi(): GoogleRoutesApi = googleRoutesApi
 
-    fun createTelegramApi(client: OkHttpClient = defaultClient): TelegramApi =
-        if (client === defaultClient) telegramApi else buildTelegramApi(client)
+    fun createTelegramApi(): TelegramApi = telegramApi
 
     private fun buildGoogleRoutesApi(client: OkHttpClient): GoogleRoutesApi =
         Retrofit

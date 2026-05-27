@@ -43,7 +43,7 @@ dependencies {
     implementation(libs.coroutines.core)
     api(libs.retrofit)
     implementation(libs.retrofit.converter.serialization)
-    api(libs.okhttp)
+    implementation(libs.okhttp)
     // kotlin-test exposes the kotlin.test.* asserter API; kotlin-test-junit5
     // is the runtime glue that routes those asserters through JUnit 5
     // (Jupiter). The unsuffixed kotlin("test") variant ships with the

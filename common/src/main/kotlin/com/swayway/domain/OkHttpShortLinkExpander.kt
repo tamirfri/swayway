@@ -23,8 +23,10 @@ import java.io.IOException
  * OkHttp doesn't add User-Agent automatically, so omitting the header
  * is sufficient.
  */
-class OkHttpShortLinkExpander(
-    private val client: OkHttpClient,
+fun defaultShortLinkExpander(): ShortLinkExpander = OkHttpShortLinkExpander()
+
+internal class OkHttpShortLinkExpander(
+    private val client: OkHttpClient = OkHttpClient(),
 ) : ShortLinkExpander {
     // suspend means "safe to call from any dispatcher" by convention. OkHttp's
     // execute() is blocking, so confine it to Dispatchers.IO here rather than
@@ -44,7 +46,7 @@ class OkHttpShortLinkExpander(
                     } else {
                         ExpandedDocument(
                             finalUrl = response.request.url.toString(),
-                            body = response.body?.string().orEmpty(),
+                            body = response.body.string(),
                         )
                     }
                 }

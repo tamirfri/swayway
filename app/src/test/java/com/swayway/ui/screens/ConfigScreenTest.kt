@@ -59,6 +59,14 @@ class ConfigScreenTest {
     }
 
     @Test
+    fun successMessageAlwaysIncludesSeconds() {
+        assertEquals(
+            "21m 0s ✅",
+            DirectionTestResult.Success(durationSeconds = 21 * 60).userMessage(Direction.HomeToWork),
+        )
+    }
+
+    @Test
     fun mapTapAtCenterKeepsLocation() {
         val location = Location(latitude = 32.1191375, longitude = 34.8028928, name = "Home")
 

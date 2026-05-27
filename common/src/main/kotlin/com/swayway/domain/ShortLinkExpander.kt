@@ -10,8 +10,8 @@ import com.swayway.api.google.LatLng
  * pair only inside the HTML (an !2d<lon>!3d<lat> blob).
  *
  * Modeled as a `fun interface` so :common can describe the seam without
- * picking a transport library; the production OkHttp impl lives in
- * [OkHttpShortLinkExpander]. Returns null on transport failure; callers
+ * leaking a transport library into :app; [defaultShortLinkExpander] provides
+ * the production implementation. Returns null on transport failure; callers
  * treat that as "couldn't resolve" rather than retry.
  */
 fun interface ShortLinkExpander {

@@ -1,0 +1,114 @@
+package com.swayway.domain
+
+import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class DashboardSummaryTest {
+    private val zone = ZoneId.of("Asia/Jerusalem")
+    private val config =
+        AppConfig(
+            isMonitoringEnabled = true,
+            alertThresholdMinutes = 30,
+            checkIntervalMinutes = 10,
+            homeToWorkWindow = TimeWindow.ofHours(startHour = 8, endHour = 11),
+            workToHomeWindow = TimeWindow.ofHours(startHour = 16, endHour = 20),
+        )
+
+    @Test
+    fun insideIntervalSummarizesCurrentWindowSamplesAndNextSample() {
+        val now = at(dayOfWeekIso = 1, hour = 10, minute = 40)
+        val fastest = sample(at(dayOfWeekIso = 1, hour = 10, minute = 40), durationSeconds = 21 * 60)
+        val slowest = sample(at(dayOfWeekIso = 1, hour = 10, minute = 0), durationSeconds = 21 * 60 + 1)
+        val previousWindow = sample(at(dayOfWeekIso = 1, hour = 7, minute = 59), durationSeconds = 10 * 60)
+        val otherDirection =
+            sample(
+                at(dayOfWeekIso = 1, hour = 10, minute = 30),
+                durationSeconds = 20 * 60,
+                direction = Direction.WorkToHome,
+            )
+
+        val summary = config.dashboardSummary(History(listOf(slowest, fastest, previousWindow, otherDirection)), now)
+
+        val interval = assertIs<DashboardIntervalState.Inside>(summary.interval)
+        assertEquals(Direction.HomeToWork, interval.direction)
+        assertEquals(at(dayOfWeekIso = 1, hour = 8, minute = 0), interval.startAt)
+        assertEquals(at(dayOfWeekIso = 1, hour = 11, minute = 0), interval.endAt)
+        assertEquals(2, summary.samples.count)
+        assertEquals(fastest, summary.samples.latest)
+        assertEquals(fastest, summary.samples.fastest)
+        assertEquals(slowest, summary.samples.slowest)
+        assertEquals(at(dayOfWeekIso = 1, hour = 10, minute = 50), summary.nextSampleAt)
+    }
+
+    @Test
+    fun outsideIntervalPointsAtNextWindowStart() {
+        val now = at(dayOfWeekIso = 1, hour = 12, minute = 30)
+
+        val summary = config.dashboardSummary(History(), now)
+
+        val interval = assertIs<DashboardIntervalState.Outside>(summary.interval)
+        assertEquals(Direction.WorkToHome, interval.nextDirection)
+        assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), interval.nextStartAt)
+        assertEquals(at(dayOfWeekIso = 1, hour = 20, minute = 0), interval.nextEndAt)
+        assertEquals(true, interval.afterInterval)
+        assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), summary.nextSampleAt)
+        assertEquals(0, summary.samples.count)
+    }
+
+    @Test
+    fun beforeFirstIntervalIsOutsideButNotAfterInterval() {
+        val now = at(dayOfWeekIso = 1, hour = 6, minute = 30)
+
+        val summary = config.dashboardSummary(History(), now)
+
+        val interval = assertIs<DashboardIntervalState.Outside>(summary.interval)
+        assertEquals(Direction.HomeToWork, interval.nextDirection)
+        assertEquals(at(dayOfWeekIso = 1, hour = 8, minute = 0), interval.nextStartAt)
+        assertEquals(at(dayOfWeekIso = 1, hour = 11, minute = 0), interval.nextEndAt)
+        assertEquals(false, interval.afterInterval)
+    }
+
+    @Test
+    fun insideIntervalRollsNextSampleToNextWindowWhenDelayWouldPassCurrentEnd() {
+        val now = at(dayOfWeekIso = 1, hour = 10, minute = 58)
+        val latest = sample(at(dayOfWeekIso = 1, hour = 10, minute = 57), durationSeconds = 21 * 60)
+
+        val summary = config.dashboardSummary(History(listOf(latest)), now)
+
+        assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), summary.nextSampleAt)
+    }
+
+    @Test
+    fun pausedMonitoringHasNoNextSample() {
+        val now = at(dayOfWeekIso = 1, hour = 10, minute = 40)
+
+        val summary = config.copy(isMonitoringEnabled = false).dashboardSummary(History(), now)
+
+        assertNull(summary.nextSampleAt)
+    }
+
+    private fun sample(
+        timestamp: ZonedDateTime,
+        durationSeconds: Int,
+        direction: Direction = Direction.HomeToWork,
+    ): RouteSample =
+        RouteSample(
+            timestamp = timestamp.toInstant().toEpochMilli(),
+            durationSeconds = durationSeconds,
+            direction = direction,
+        )
+
+    private fun at(
+        dayOfWeekIso: Int,
+        hour: Int,
+        minute: Int,
+    ): ZonedDateTime =
+        LocalDateTime
+            .of(2026, 1, 4 + dayOfWeekIso, hour, minute)
+            .atZone(zone)
+}
