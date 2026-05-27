@@ -34,18 +34,9 @@ fun AppConfig.activeDirection(now: ZonedDateTime): Direction? {
  * effectively stop scheduling itself.
  */
 fun AppConfig.nextWindowStart(now: ZonedDateTime): ZonedDateTime? {
-    val hasAnyConfiguredWindow =
-        DirectionSearchOrder.any { direction ->
-            weekdaysFor(direction).isNotEmpty() && windowFor(direction) != null
-        }
-    if (!hasAnyConfiguredWindow) {
-        return null
-    }
-
     // Search this day, then up to six more days. After 7 candidate days we
     // would have come back to the same weekday; if none matched, no direction
-    // can open at all (already covered by the empty checks above, but the
-    // bound makes the loop terminating regardless of config shape).
+    // can open at all and we return null.
     repeat(8) { offsetDays ->
         val candidateDay = now.plusDays(offsetDays.toLong())
         val candidateStart = earliestStartOnOrAfter(now, candidateDay)
@@ -80,7 +71,7 @@ private fun AppConfig.earliestStartOnOrAfter(
 
 private val DirectionSearchOrder: List<Direction> = listOf(Direction.HomeToWork, Direction.WorkToHome)
 
-private fun ZonedDateTime.atMinuteOfDay(minuteOfDay: Int): ZonedDateTime =
+internal fun ZonedDateTime.atMinuteOfDay(minuteOfDay: Int): ZonedDateTime =
     withHour(minuteOfDay / 60)
         .withMinute(minuteOfDay % 60)
         .withSecond(0)

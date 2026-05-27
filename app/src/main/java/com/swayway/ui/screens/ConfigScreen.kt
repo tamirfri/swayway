@@ -633,7 +633,7 @@ private fun DirectionTestStatusLine(
                 CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Testing ${direction.label()}…",
+                    text = "Testing ${direction.compactRouteEmojiLabel()}…",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -646,7 +646,7 @@ private fun DirectionTestStatusLine(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${direction.label()}: ${status.result.userMessage(direction)}",
+                    text = "${direction.compactRouteEmojiLabel()}: ${status.result.userMessage(direction)}",
                     style = MaterialTheme.typography.bodySmall,
                     color =
                         if (status.result is DirectionTestResult.Success) {
@@ -661,8 +661,6 @@ private fun DirectionTestStatusLine(
         }
     }
 }
-
-private fun Direction.label(): String = compactRouteEmojiLabel()
 
 internal fun DirectionTestResult.userMessage(direction: Direction): String =
     when (this) {
@@ -1351,7 +1349,11 @@ private fun LocationMapPreview(
                         ?.let(MapPreviewImage::Loaded)
                         ?: MapPreviewImage.Unavailable
                 }
-            MapPreviewCache.put(location, rendered)
+            // Only cache successes — caching Unavailable would pin a transient
+            // tile-fetch failure for the lifetime of the process.
+            if (rendered is MapPreviewImage.Loaded) {
+                MapPreviewCache.put(location, rendered)
+            }
             value = rendered
         }
     }

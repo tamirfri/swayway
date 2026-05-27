@@ -299,6 +299,8 @@ class AppViewModel(
                             ChatIdDiscovery.Success(chatId)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     ChatIdDiscovery.Failure("Couldn't reach Telegram: ${e.message ?: "unknown error"}")
                 }
@@ -310,6 +312,12 @@ class AppViewModel(
     }
 
     fun openTelegramChat(context: Context) {
+        // Use the application context for the eventual startActivity. The
+        // Activity that launched this call may be destroyed before the
+        // suspending getMe() round-trip returns (rotation, backgrounding); the
+        // viewModelScope outlives it. Holding the Activity in the closure
+        // would leak it for the duration of the network call.
+        val appContext = context.applicationContext
         viewModelScope.launch {
             _telegramChatOpen.value = TelegramChatOpen.InFlight
             val token =
@@ -328,6 +336,8 @@ class AppViewModel(
                             .createTelegramApi()
                             .getMe(telegramMethodUrl(token, "getMe"))
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _telegramChatOpen.value =
                         TelegramChatOpen.Failure("Couldn't reach Telegram: ${e.message ?: "unknown error"}")
@@ -346,11 +356,11 @@ class AppViewModel(
             }
 
             try {
-                context.startActivity(
+                appContext.startActivity(
                     Intent(
                         Intent.ACTION_VIEW,
                         Uri.parse(telegramBotChatUrl(username)),
-                    ),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
                 _telegramChatOpen.value = TelegramChatOpen.Idle
             } catch (e: Exception) {

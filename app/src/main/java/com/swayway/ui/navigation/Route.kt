@@ -5,15 +5,27 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface Route : NavKey {
-    @Serializable
-    data object Dashboard : Route
+    /** Stable key for `SaveableStateHolder` — must remain consistent across
+     *  process death so list scroll positions and form drafts restore. */
+    val saveableStateKey: String
 
     @Serializable
-    data object Settings : Route
+    data object Dashboard : Route {
+        override val saveableStateKey: String get() = "dashboard"
+    }
 
     @Serializable
-    data object Config : Route
+    data object Settings : Route {
+        override val saveableStateKey: String get() = "keys"
+    }
 
     @Serializable
-    data object History : Route
+    data object Config : Route {
+        override val saveableStateKey: String get() = "route"
+    }
+
+    @Serializable
+    data object History : Route {
+        override val saveableStateKey: String get() = "history"
+    }
 }

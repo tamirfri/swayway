@@ -37,7 +37,7 @@ class NavHostTest {
                 Route.Config,
                 Route.History,
                 Route.Settings,
-            ).map(::routeSaveableStateKey)
+            ).map { it.saveableStateKey }
 
         assertEquals(keys.distinct(), keys)
         keys.forEach { key ->

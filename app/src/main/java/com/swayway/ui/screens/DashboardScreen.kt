@@ -56,7 +56,7 @@ import com.swayway.domain.TriggerSource
 import com.swayway.domain.dashboardSummary
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.missingSetupRequirements
-import com.swayway.ui.routeEmojiLabel
+import com.swayway.domain.spacedRouteEmojiLabel
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -542,7 +542,7 @@ private fun DashboardIntervalState.boundaryValue(now: ZonedDateTime): String =
 private fun DashboardIntervalState.intervalDetail(): String =
     when (this) {
         is DashboardIntervalState.Inside -> {
-            "Current ${direction.routeEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
+            "Current ${direction.spacedRouteEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
         }
 
         is DashboardIntervalState.Outside -> {
@@ -552,7 +552,7 @@ private fun DashboardIntervalState.intervalDetail(): String =
             if (startAt == null || endAt == null || direction == null) {
                 "No intervals configured"
             } else {
-                "Next ${direction.routeEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
+                "Next ${direction.spacedRouteEmojiLabel()} ${startAt.clock()}-${endAt.clock()}"
             }
         }
     }
@@ -560,7 +560,7 @@ private fun DashboardIntervalState.intervalDetail(): String =
 private fun RouteSample.durationLabel(now: ZonedDateTime): String = "${durationSeconds.formatSampleDuration()} at ${clock(now)}"
 
 internal fun RouteSample.lastRouteSampleLabel(now: ZonedDateTime): String =
-    "${routeEmojiLabel()} ${durationSeconds.formatSampleDuration()} · " +
+    "${direction.spacedRouteEmojiLabel()} ${durationSeconds.formatSampleDuration()} · " +
         "${clock(now)} · ${triggerSource.dashboardLabel()}"
 
 private fun TriggerSource.dashboardLabel(): String =

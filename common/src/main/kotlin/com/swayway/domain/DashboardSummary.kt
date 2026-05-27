@@ -85,11 +85,14 @@ private fun AppConfig.outsideInterval(now: ZonedDateTime): DashboardIntervalStat
                 windowFor(direction)?.let { window -> start.atMinuteOfDay(window.endMinuteOfDay) }
             }
         }
+    // "After the day's intervals" only when no upcoming window remains today.
+    // Between two same-day windows, point at the next one rather than the past one.
+    val nextStartIsToday = nextStart?.toLocalDate() == now.toLocalDate()
     return DashboardIntervalState.Outside(
         nextDirection = nextDirection,
         nextStartAt = nextStart,
         nextEndAt = nextEnd,
-        afterInterval = hasEndedWindowToday(now),
+        afterInterval = hasEndedWindowToday(now) && !nextStartIsToday,
     )
 }
 
@@ -159,12 +162,6 @@ private fun AppConfig.nextSampleAt(
     Instant
         .ofEpochMilli(sample.timestamp + nextSampleDelay(sample).inWholeMilliseconds)
         .atZone(now.zone)
-
-private fun ZonedDateTime.atMinuteOfDay(minuteOfDay: Int): ZonedDateTime =
-    withHour(minuteOfDay / 60)
-        .withMinute(minuteOfDay % 60)
-        .withSecond(0)
-        .withNano(0)
 
 private fun RouteSample.isInside(
     startAt: ZonedDateTime,

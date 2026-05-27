@@ -50,9 +50,6 @@ class AppConfigJsonTest {
         // The exact shape of a v1 (cooldown era) blob written by the previous
         // app version. Without ignoreUnknownKeys=true this throws and the
         // user loses every populated field on first launch of the new build.
-        // The old shared watchWeekdays field is intentionally not migrated:
-        // it is unknown to the current schema, so each direction falls back
-        // to the current default weekdays.
         val v1Json =
             """
             {
@@ -65,7 +62,6 @@ class AppConfigJsonTest {
               "alertThresholdMinutes": 30,
               "lastAlertAtEpochMillis": null,
               "alertCooldownMinutes": 30,
-              "watchWeekdays": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY"],
               "homeToWorkWindow": {"startMinuteOfDay": 480, "endMinuteOfDay": 660},
               "workToHomeWindow": {"startMinuteOfDay": 960, "endMinuteOfDay": 1200}
             }

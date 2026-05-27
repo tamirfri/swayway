@@ -3,7 +3,7 @@ package com.swayway.ui.screens
 import com.swayway.domain.Direction
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
-import com.swayway.ui.routeEmojiLabel
+import com.swayway.domain.spacedRouteEmojiLabel
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,7 +29,7 @@ class DashboardScreenTest {
             )
 
         assertEquals(
-            "${Direction.HomeToWork.routeEmojiLabel()} 25m 0s · 08:42 · Interval",
+            "${Direction.HomeToWork.spacedRouteEmojiLabel()} 25m 0s · 08:42 · Interval",
             sample.lastRouteSampleLabel(now),
         )
     }

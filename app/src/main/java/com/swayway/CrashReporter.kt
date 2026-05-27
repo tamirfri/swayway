@@ -15,7 +15,16 @@ object CrashReporter {
     private const val KEY_CAPTURED_AT = "captured_at"
     private const val KEY_TEXT = "text"
 
+    @Volatile
+    private var installed = false
+
+    // recreate() after a crash dismiss runs onCreate again. Without an
+    // idempotency guard each call would chain another wrapper around the
+    // existing handler, growing the chain unboundedly across the process
+    // lifetime and re-saving the same report multiple times on the next crash.
     fun install(context: Context) {
+        if (installed) return
+        installed = true
         val appContext = context.applicationContext
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

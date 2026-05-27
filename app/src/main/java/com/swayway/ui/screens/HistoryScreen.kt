@@ -45,10 +45,10 @@ import com.swayway.domain.History
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.formatSampleDuration
-import com.swayway.ui.routeEmojiLabel
-import java.text.SimpleDateFormat
+import com.swayway.domain.spacedRouteEmojiLabel
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Date
 
 @Composable
 fun HistoryScreen(
@@ -67,7 +67,7 @@ fun HistoryScreen(
     // formatter rather than baking in stale defaults (Compose's
     // NonObservableLocale rule).
     val locale = LocalLocale.current.platformLocale
-    val timeFormat = remember(locale) { SimpleDateFormat("HH:mm", locale) }
+    val timeFormat = remember(locale) { DateTimeFormatter.ofPattern("HH:mm", locale).withZone(ZoneId.systemDefault()) }
 
     LaunchedEffect(visibleSampleIds) {
         selectedIds = selectedIds.intersect(visibleSampleIds)
@@ -142,7 +142,11 @@ fun HistoryScreen(
                     day.intervals.forEach { interval ->
                         item {
                             Text(
-                                text = interval.samples.firstOrNull()?.routeEmojiLabel() ?: interval.label,
+                                text =
+                                    interval.samples
+                                        .firstOrNull()
+                                        ?.direction
+                                        ?.spacedRouteEmojiLabel() ?: interval.label,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -267,7 +271,7 @@ private fun EmptyHistoryState() {
 @Composable
 fun SampleItem(
     sample: RouteSample,
-    timeFormat: SimpleDateFormat,
+    timeFormat: DateTimeFormatter,
     isFastest: Boolean = false,
     isSlowest: Boolean = false,
     isSelected: Boolean = false,
@@ -295,7 +299,7 @@ fun SampleItem(
                 enabled = canSelect,
             )
             Text(
-                text = timeFormat.format(Date(sample.timestamp)),
+                text = timeFormat.format(Instant.ofEpochMilli(sample.timestamp)),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -313,7 +317,7 @@ fun SampleItem(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = sample.routeEmojiLabel(),
+                text = sample.direction.spacedRouteEmojiLabel(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

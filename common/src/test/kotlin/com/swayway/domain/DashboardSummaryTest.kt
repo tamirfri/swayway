@@ -46,7 +46,9 @@ class DashboardSummaryTest {
     }
 
     @Test
-    fun outsideIntervalPointsAtNextWindowStart() {
+    fun outsideIntervalBetweenTwoSameDayWindowsPointsAtNextOne() {
+        // Mon 12:30 — H2W 08-11 has ended, but W2H 16-20 is still ahead today.
+        // The header reads "Next Interval", not "Last Interval".
         val now = at(dayOfWeekIso = 1, hour = 12, minute = 30)
 
         val summary = config.dashboardSummary(History(), now)
@@ -55,9 +57,22 @@ class DashboardSummaryTest {
         assertEquals(Direction.WorkToHome, interval.nextDirection)
         assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), interval.nextStartAt)
         assertEquals(at(dayOfWeekIso = 1, hour = 20, minute = 0), interval.nextEndAt)
-        assertEquals(true, interval.afterInterval)
+        assertEquals(false, interval.afterInterval)
         assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), summary.nextSampleAt)
         assertEquals(0, summary.samples.count)
+    }
+
+    @Test
+    fun outsideIntervalAfterLastWindowOfDayMarksAfterInterval() {
+        // Mon 21:00 — both windows have ended; next is Tue 08:00.
+        val now = at(dayOfWeekIso = 1, hour = 21, minute = 0)
+
+        val summary = config.dashboardSummary(History(), now)
+
+        val interval = assertIs<DashboardIntervalState.Outside>(summary.interval)
+        assertEquals(Direction.HomeToWork, interval.nextDirection)
+        assertEquals(at(dayOfWeekIso = 2, hour = 8, minute = 0), interval.nextStartAt)
+        assertEquals(true, interval.afterInterval)
     }
 
     @Test

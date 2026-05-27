@@ -44,8 +44,8 @@ fun SwayWayNavHost(
     val chatIdDiscovery by viewModel.chatIdDiscovery.collectAsStateWithLifecycle()
     val telegramChatOpen by viewModel.telegramChatOpen.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val currentKey = backStack.lastOrNull() ?: Route.Dashboard
-    val currentStateKey = routeSaveableStateKey(currentKey)
+    val currentKey: Route = (backStack.lastOrNull() as? Route) ?: Route.Dashboard
+    val currentStateKey = currentKey.saveableStateKey
     val stateHolder = rememberSaveableStateHolder()
 
     var routeHasUnsavedChanges by remember { mutableStateOf(false) }
@@ -180,10 +180,6 @@ fun SwayWayNavHost(
                             onOpenTelegramChat = { viewModel.openTelegramChat(context) },
                         )
                     }
-
-                    else -> {
-                        throw IllegalStateException("Unknown key")
-                    }
                 }
             }
         }
@@ -228,12 +224,3 @@ internal fun replaceTopLevelRoute(
         backStack[0] = route
     }
 }
-
-internal fun routeSaveableStateKey(key: NavKey): String =
-    when (key) {
-        is Route.Dashboard -> "dashboard"
-        is Route.Config -> "route"
-        is Route.History -> "history"
-        is Route.Settings -> "keys"
-        else -> error("Unknown key")
-    }
