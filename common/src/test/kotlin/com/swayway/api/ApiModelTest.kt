@@ -3,9 +3,9 @@ package com.swayway.api
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.LocationContainer
 import com.swayway.api.google.Route
-import com.swayway.api.google.RoutesRequest
 import com.swayway.api.google.RoutesResponse
 import com.swayway.api.google.Waypoint
+import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.TelegramResponse
 import com.swayway.api.telegram.TelegramUser
@@ -25,18 +25,33 @@ class ApiModelTest {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
+    private val retrofitJson = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun routeRequestsKeepTrafficAwareDrivingDefaults() {
+    fun routeRequestsUseMapsGradeTrafficAwareDriving() {
         val request =
-            RoutesRequest(
+            trafficAwareDrivingRoutesRequest(
                 origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
                 destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
             )
 
         assertEquals("DRIVE", request.travelMode)
-        assertEquals("TRAFFIC_AWARE", request.routingPreference)
+        assertEquals("TRAFFIC_AWARE_OPTIMAL", request.routingPreference)
         assertFalse(request.computeAlternativeRoutes)
+    }
+
+    @Test
+    fun routeRequestsSerializeTrafficFieldsWithRetrofitEncoding() {
+        val request =
+            trafficAwareDrivingRoutesRequest(
+                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
+                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+            )
+        val encoded = retrofitJson.encodeToString(request)
+
+        assertTrue(encoded.contains(""""travelMode":"DRIVE""""))
+        assertTrue(encoded.contains(""""routingPreference":"TRAFFIC_AWARE_OPTIMAL""""))
+        assertFalse(encoded.contains("departureTime"))
     }
 
     @Test

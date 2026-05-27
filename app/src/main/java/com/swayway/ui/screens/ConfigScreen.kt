@@ -90,6 +90,7 @@ import com.swayway.domain.MAX_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.TimeWindow
+import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.permissions.BackgroundAccess
 import com.swayway.permissions.LocationPermissions
 import com.swayway.ui.viewmodel.PasteStatus
@@ -594,12 +595,12 @@ private fun DirectionTestRow(
             onClick = { onRunDirectionTest(Direction.HomeToWork) },
             enabled = homeStatus !is TestStatus.InFlight,
             modifier = Modifier.weight(1f),
-        ) { Text("Test 🏠→🏢") }
+        ) { Text("Test ${Direction.HomeToWork.compactRouteEmojiLabel()}") }
         OutlinedButton(
             onClick = { onRunDirectionTest(Direction.WorkToHome) },
             enabled = workStatus !is TestStatus.InFlight,
             modifier = Modifier.weight(1f),
-        ) { Text("Test 🏢→🏠") }
+        ) { Text("Test ${Direction.WorkToHome.compactRouteEmojiLabel()}") }
     }
 
     DirectionTestStatusLine(
@@ -660,11 +661,7 @@ private fun DirectionTestStatusLine(
     }
 }
 
-private fun Direction.label(): String =
-    when (this) {
-        Direction.HomeToWork -> "🏠→🏢"
-        Direction.WorkToHome -> "🏢→🏠"
-    }
+private fun Direction.label(): String = compactRouteEmojiLabel()
 
 internal fun DirectionTestResult.userMessage(direction: Direction): String =
     when (this) {

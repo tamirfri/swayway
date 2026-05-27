@@ -21,6 +21,9 @@ enum class TriggerSource { Interval, Test }
 
 @Serializable
 data class RouteSample(
+    // Room row id for in-app selection/deletion. Default keeps older JSONL
+    // exports readable because they did not include record ids.
+    val id: Long = 0,
     val timestamp: Long,
     val durationSeconds: Int,
     val staticDurationSeconds: Int? = null,

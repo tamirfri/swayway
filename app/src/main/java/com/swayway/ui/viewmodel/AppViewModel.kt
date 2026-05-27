@@ -8,8 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.LocationContainer
-import com.swayway.api.google.RoutesRequest
 import com.swayway.api.google.Waypoint
+import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.firstPrivateChatId
 import com.swayway.api.telegram.telegramMethodUrl
@@ -28,6 +28,7 @@ import com.swayway.domain.Secrets
 import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.TriggerSource
+import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.domain.directionTestGate
 import com.swayway.domain.resolveSharedLocation
 import com.swayway.domain.toGoogleDurationOrNull
@@ -371,7 +372,7 @@ class AppViewModel(
                 ApiClientFactory.createGoogleRoutesApi().computeRoutes(
                     apiKey = googleKey,
                     request =
-                        RoutesRequest(
+                        trafficAwareDrivingRoutesRequest(
                             origin =
                                 Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
                             destination =
@@ -401,7 +402,7 @@ class AppViewModel(
         // a RouteFailure with no Room row than a Success-with-Room-row
         // accompanied by a missing Telegram entry. The chat record is the
         // canonical observability artifact; Room is the secondary copy.
-        val arrow = if (direction == Direction.HomeToWork) "🏠→🏢" else "🏢→🏠"
+        val arrow = direction.compactRouteEmojiLabel()
         val message = "$arrow ${durationSeconds / 60} min · test"
         try {
             ApiClientFactory.createTelegramApi().sendMessage(
@@ -468,6 +469,14 @@ class AppViewModel(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             context.startActivity(Intent.createChooser(sendIntent, "Export route history JSONL"))
+        }
+    }
+
+    fun deleteHistorySamples(sampleIds: Set<Long>) {
+        val ids = sampleIds.filter { it > 0 }.toSet()
+        if (ids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            routeHistoryRepository.deleteSamples(ids)
         }
     }
 }

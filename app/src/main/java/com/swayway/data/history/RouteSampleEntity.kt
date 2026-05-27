@@ -31,6 +31,7 @@ data class RouteSampleEntity(
 ) {
     fun toDomain(): RouteSample =
         RouteSample(
+            id = id,
             timestamp = timestamp,
             durationSeconds = durationSeconds,
             staticDurationSeconds = staticDurationSeconds,
@@ -49,6 +50,7 @@ data class RouteSampleEntity(
     companion object {
         fun fromDomain(sample: RouteSample): RouteSampleEntity =
             RouteSampleEntity(
+                id = sample.id,
                 timestamp = sample.timestamp,
                 durationSeconds = sample.durationSeconds,
                 staticDurationSeconds = sample.staticDurationSeconds,

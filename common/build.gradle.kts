@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kover)
 }
 
@@ -38,11 +38,11 @@ kover {
 }
 
 dependencies {
-    implementation(libs.kotlinx.serialization.core)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.serialization.core)
+    implementation(libs.serialization.json)
+    implementation(libs.coroutines.core)
     api(libs.retrofit)
-    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.retrofit.converter.serialization)
     api(libs.okhttp)
     // kotlin-test exposes the kotlin.test.* asserter API; kotlin-test-junit5
     // is the runtime glue that routes those asserters through JUnit 5

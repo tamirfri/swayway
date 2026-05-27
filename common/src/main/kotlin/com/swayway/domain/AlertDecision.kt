@@ -87,11 +87,7 @@ fun AppConfig.errorLog(
     now: ZonedDateTime,
 ): AlertDecision {
     val chatId = telegramChatId ?: return AlertDecision.Skip
-    val arrow =
-        when (direction) {
-            Direction.HomeToWork -> "🏠→🏢"
-            Direction.WorkToHome -> "🏢→🏠"
-        }
+    val arrow = direction.compactRouteEmojiLabel()
     val cause = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName.orEmpty()
     return AlertDecision.Log(
         chatId = chatId,
@@ -108,11 +104,7 @@ private fun formatLogLine(
     belowThreshold: Boolean,
     now: ZonedDateTime,
 ): String {
-    val arrow =
-        when (direction) {
-            Direction.HomeToWork -> "🏠→🏢"
-            Direction.WorkToHome -> "🏢→🏠"
-        }
+    val arrow = direction.compactRouteEmojiLabel()
     val status = if (belowThreshold) "✅" else "⚠️"
     return "$arrow $durationMinutes min (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
 }

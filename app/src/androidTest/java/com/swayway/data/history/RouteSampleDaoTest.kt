@@ -63,7 +63,7 @@ class RouteSampleDaoTest {
             input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
             val expected = input.sortedByDescending { it.timestamp }
-            assertEquals(expected, dao.listSamples().map { it.toDomain() })
+            assertEquals(expected, dao.listSamples().map { it.toDomain().withoutId() })
         }
 
     @ParameterizedTest(name = "[{index}] observeSamples({0})")
@@ -81,7 +81,7 @@ class RouteSampleDaoTest {
             input.forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
 
             val expected = input.sortedByDescending { it.timestamp }
-            assertEquals(expected, dao.observeSamples().first().map { it.toDomain() })
+            assertEquals(expected, dao.observeSamples().first().map { it.toDomain().withoutId() })
         }
 
     @Test
@@ -96,6 +96,28 @@ class RouteSampleDaoTest {
         }
 
     @Test
+    fun deleteByIdsRemovesOnlySelectedSamples() =
+        runTest {
+            val older = sample(timestamp = 1_000L, durationSeconds = 1_500)
+            val middle = sample(timestamp = 2_000L, durationSeconds = 1_800)
+            val newer = sample(timestamp = 3_000L, durationSeconds = 2_100)
+            listOf(older, middle, newer).forEach { dao.insert(RouteSampleEntity.fromDomain(it)) }
+            val middleId =
+                dao
+                    .listSamples()
+                    .map { it.toDomain() }
+                    .single { it.durationSeconds == middle.durationSeconds }
+                    .id
+
+            dao.deleteByIds(listOf(middleId))
+
+            assertEquals(
+                listOf(newer, older),
+                dao.listSamples().map { it.toDomain().withoutId() },
+            )
+        }
+
+    @Test
     fun samplesWithIdenticalTimestampsBreakTieByInsertId() =
         runTest {
             // ORDER BY timestamp DESC, id DESC — second inserted row at the same
@@ -106,7 +128,7 @@ class RouteSampleDaoTest {
             dao.insert(RouteSampleEntity.fromDomain(first))
             dao.insert(RouteSampleEntity.fromDomain(second))
 
-            assertEquals(listOf(second, first), dao.listSamples().map { it.toDomain() })
+            assertEquals(listOf(second, first), dao.listSamples().map { it.toDomain().withoutId() })
         }
 
     private fun String.parseSamples(): List<RouteSample> =
@@ -127,4 +149,6 @@ class RouteSampleDaoTest {
             originName = "Home",
             destinationName = "Work",
         )
+
+    private fun RouteSample.withoutId(): RouteSample = copy(id = 0)
 }

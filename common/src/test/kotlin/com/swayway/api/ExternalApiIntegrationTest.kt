@@ -3,8 +3,8 @@ package com.swayway.api
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.LocationContainer
-import com.swayway.api.google.RoutesRequest
 import com.swayway.api.google.Waypoint
+import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.domain.toGoogleDurationOrNull
 import kotlinx.coroutines.runBlocking
@@ -29,7 +29,7 @@ class ExternalApiIntegrationTest {
                     ApiClientFactory.createGoogleRoutesApi().computeRoutes(
                         apiKey = apiKey,
                         request =
-                            RoutesRequest(
+                            trafficAwareDrivingRoutesRequest(
                                 origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
                                 destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
                             ),

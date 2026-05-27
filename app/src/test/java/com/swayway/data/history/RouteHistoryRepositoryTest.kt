@@ -29,11 +29,17 @@ class RouteHistoryRepositoryTest {
                 }
 
             dao.emitRaw(listOf(RouteSampleEntity.fromDomain(sample).copy(id = 1)))
-            dao.emitRaw(listOf(RouteSampleEntity.fromDomain(sample).copy(id = 2)))
+            dao.emitRaw(listOf(RouteSampleEntity.fromDomain(sample).copy(id = 1)))
             dao.emitRaw(listOf(RouteSampleEntity.fromDomain(updated).copy(id = 3)))
             collector.join()
 
-            assertEquals(listOf(History(listOf(sample)), History(listOf(updated))), emissions)
+            assertEquals(
+                listOf(
+                    History(listOf(sample.copy(id = 1))),
+                    History(listOf(updated.copy(id = 3))),
+                ),
+                emissions,
+            )
         }
 
     @Test
@@ -47,10 +53,32 @@ class RouteHistoryRepositoryTest {
             repository.addSample(older)
             repository.addSample(newer)
 
-            assertEquals(History(listOf(newer, older)), History.fromJsonl(repository.exportJsonl()))
+            assertEquals(
+                History(listOf(newer.copy(id = 2), older.copy(id = 1))),
+                History.fromJsonl(repository.exportJsonl()),
+            )
 
             repository.clear()
             assertEquals("", repository.exportJsonl())
+        }
+
+    @Test
+    fun deleteSamplesRemovesOnlySelectedRows() =
+        runTest {
+            val older = sample(timestamp = 1_000L, durationSeconds = 1_500)
+            val newer = sample(timestamp = 2_000L, durationSeconds = 1_800)
+            val dao = FakeRouteSampleDao()
+            val repository = RouteHistoryRepository(dao)
+
+            repository.addSample(older)
+            repository.addSample(newer)
+
+            repository.deleteSamples(setOf(1L, 0L))
+
+            assertEquals(
+                History(listOf(newer.copy(id = 2))),
+                History.fromJsonl(repository.exportJsonl()),
+            )
         }
 
     private class FakeRouteSampleDao : RouteSampleDao {
@@ -71,6 +99,11 @@ class RouteHistoryRepositoryTest {
         override suspend fun clear() {
             samples.clear()
             observed.emit(emptyList())
+        }
+
+        override suspend fun deleteByIds(ids: List<Long>) {
+            samples.removeAll { it.id in ids }
+            observed.emit(orderedSamples())
         }
 
         suspend fun emitRaw(samples: List<RouteSampleEntity>) {

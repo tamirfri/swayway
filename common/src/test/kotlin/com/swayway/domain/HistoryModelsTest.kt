@@ -77,6 +77,7 @@ class HistoryModelsTest {
     fun routeSampleExposesDerivedDurationFields() {
         val delayed =
             RouteSample(
+                id = 42,
                 timestamp = Instant.parse("2026-05-20T06:05:00Z").toEpochMilli(),
                 durationSeconds = 1_500,
                 staticDurationSeconds = 1_200,
@@ -85,6 +86,7 @@ class HistoryModelsTest {
 
         assertEquals(300, delayed.delaySeconds)
         assertEquals(25, delayed.durationMinutes)
+        assertEquals(42, delayed.id)
         assertEquals(0, withoutStaticDuration.delaySeconds)
     }
 
@@ -168,6 +170,32 @@ class HistoryModelsTest {
         assertEquals(Direction.HomeToWork, decoded.samples[1].direction)
         assertEquals(TriggerSource.Interval, decoded.samples[0].triggerSource)
         assertEquals(Direction.WorkToHome, decoded.samples[0].direction)
+    }
+
+    @Test
+    fun jsonlRoundTripPreservesRecordId() {
+        val sample = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500).copy(id = 42)
+
+        assertEquals(
+            42,
+            History
+                .fromJsonl(History(listOf(sample)).toJsonl())
+                .samples
+                .single()
+                .id,
+        )
+    }
+
+    @Test
+    fun jsonlWithoutRecordIdDefaultsToZero() {
+        val decoded =
+            History.fromJsonl(
+                """
+                {"timestamp":1779257100000,"durationSeconds":1500}
+                """.trimIndent(),
+            )
+
+        assertEquals(0, decoded.samples.single().id)
     }
 
     @Test

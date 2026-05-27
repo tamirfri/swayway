@@ -161,6 +161,7 @@ fun SwayWayNavHost(
                         HistoryScreen(
                             history = history,
                             onExportRequested = { viewModel.exportHistory(context) },
+                            onDeleteRequested = viewModel::deleteHistorySamples,
                         )
                     }
 

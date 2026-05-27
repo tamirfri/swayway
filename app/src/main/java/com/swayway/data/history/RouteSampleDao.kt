@@ -16,6 +16,9 @@ interface RouteSampleDao {
     @Insert
     suspend fun insert(sample: RouteSampleEntity)
 
+    @Query("DELETE FROM route_samples WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     @Query("DELETE FROM route_samples")
     suspend fun clear()
 }

@@ -38,6 +38,11 @@ class RouteHistoryRepository internal constructor(
 
     suspend fun exportJsonl(): String = History(dao.listSamples().map { it.toDomain() }).toJsonl()
 
+    suspend fun deleteSamples(ids: Set<Long>) {
+        val rowIds = ids.filter { it > 0 }
+        if (rowIds.isNotEmpty()) dao.deleteByIds(rowIds)
+    }
+
     suspend fun clear() {
         dao.clear()
     }

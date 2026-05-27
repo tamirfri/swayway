@@ -61,7 +61,7 @@ class AlertDecisionTest {
         assertTrue(decision.text.contains("25 min"))
         assertTrue(decision.text.contains("threshold 30"))
         assertTrue(decision.text.contains("✅"))
-        assertTrue(decision.text.contains("🏠→🏢"))
+        assertTrue(decision.text.contains(Direction.HomeToWork.compactRouteEmojiLabel()))
     }
 
     @Test
@@ -150,11 +150,7 @@ class AlertDecisionTest {
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
-        val expectedArrow =
-            when (direction) {
-                Direction.HomeToWork -> "🏠→🏢"
-                Direction.WorkToHome -> "🏢→🏠"
-            }
+        val expectedArrow = direction.compactRouteEmojiLabel()
         assertTrue(
             decision.text.contains(expectedArrow),
             "expected $expectedArrow in '${decision.text}'",

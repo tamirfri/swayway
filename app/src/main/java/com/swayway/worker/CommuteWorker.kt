@@ -10,8 +10,8 @@ import androidx.work.WorkerParameters
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.LocationContainer
-import com.swayway.api.google.RoutesRequest
 import com.swayway.api.google.Waypoint
+import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
@@ -172,7 +172,7 @@ class CommuteWorker(
                 Direction.WorkToHome -> work to home
             }
         val request =
-            RoutesRequest(
+            trafficAwareDrivingRoutesRequest(
                 origin = Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
                 destination = Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
             )

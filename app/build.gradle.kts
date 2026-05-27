@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
     alias(libs.plugins.kotlin.compose)
     id("com.google.devtools.ksp")
-    alias(libs.plugins.jetbrains.kotlin.plugin.serialization)
+    alias(libs.plugins.kotlin.serialization)
     id("de.mannodermaus.android-junit5")
     alias(libs.plugins.kover)
 }
@@ -122,12 +122,12 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.sqlite:sqlite:2.5.0")
     implementation("androidx.work:work-runtime:2.11.2")
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.serialization.core)
+    implementation(libs.coroutines.core)
+    implementation(libs.serialization.core)
     implementation(libs.okhttp)
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
-    runtimeOnly(libs.kotlinx.coroutines.android)
+    runtimeOnly(libs.coroutines.android)
 
     "ksp"("androidx.room:room-compiler:2.8.4")
 
@@ -135,7 +135,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)
-    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.coroutines.test)
 
     testRuntimeOnly(kotlin("test-junit5"))
     testRuntimeOnly(libs.junit.jupiter.engine)
@@ -147,7 +147,7 @@ dependencies {
     androidTestImplementation("androidx.test:monitor:1.7.2")
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.junit.jupiter.params)
-    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.coroutines.test)
 
     androidTestRuntimeOnly(kotlin("test-junit5"))
     androidTestRuntimeOnly("androidx.test:core:1.6.1")

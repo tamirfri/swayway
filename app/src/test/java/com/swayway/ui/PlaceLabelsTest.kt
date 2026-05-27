@@ -1,7 +1,9 @@
 package com.swayway.ui
 
 import com.swayway.domain.Direction
+import com.swayway.domain.HOME_EMOJI
 import com.swayway.domain.RouteSample
+import com.swayway.domain.WORK_EMOJI
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
@@ -13,8 +15,8 @@ class PlaceLabelsTest {
     fun routeEmojiLabelShowsDirectionOnly(direction: Direction) {
         val expected =
             when (direction) {
-                Direction.HomeToWork -> "🏠 → 🏢"
-                Direction.WorkToHome -> "🏢 → 🏠"
+                Direction.HomeToWork -> "$HOME_EMOJI → $WORK_EMOJI"
+                Direction.WorkToHome -> "$WORK_EMOJI → $HOME_EMOJI"
             }
 
         assertEquals(expected, direction.routeEmojiLabel())
@@ -31,6 +33,6 @@ class PlaceLabelsTest {
                 direction = Direction.WorkToHome,
             )
 
-        assertEquals("🏢 → 🏠", sample.routeEmojiLabel())
+        assertEquals("$WORK_EMOJI → $HOME_EMOJI", sample.routeEmojiLabel())
     }
 }

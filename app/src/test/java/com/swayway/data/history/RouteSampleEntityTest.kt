@@ -64,6 +64,12 @@ class RouteSampleEntityTest {
     }
 
     @Test
+    fun idRoundTrips() {
+        val sample = baseSample().copy(id = 42)
+        assertEquals(sample, RouteSampleEntity.fromDomain(sample).toDomain())
+    }
+
+    @Test
     fun unknownTriggerSourceFallsBackToInterval() {
         // Future enum rename or downgrade-then-upgrade leaves a row with an
         // unknown string. valueOf would throw and terminate the entire history
