@@ -189,7 +189,7 @@ private fun SetupCard(
                 Icon(Icons.Rounded.Warning, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Setup needed",
+                    text = "Setup Needed",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -265,7 +265,7 @@ private fun DashboardSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SummaryValue(
-                    label = "Next sample",
+                    label = "Next Sample",
                     value = summary.nextSampleLabel(now, isReady, monitoringEnabled),
                     modifier = Modifier.weight(1f),
                 )
@@ -295,14 +295,14 @@ private fun IntervalHeader(interval: DashboardIntervalState) {
                 text =
                     when (interval) {
                         is DashboardIntervalState.Inside -> {
-                            "Current interval"
+                            "Current Interval"
                         }
 
                         is DashboardIntervalState.Outside -> {
                             if (interval.afterInterval) {
-                                "Last interval"
+                                "Last Interval"
                             } else {
-                                "Next interval"
+                                "Next Interval"
                             }
                         }
                     },
@@ -334,7 +334,7 @@ private fun CurrentIntervalSamples(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text =
-                    "Latest recorded: ${latestRecorded.routeEmojiLabel()} " +
+                    "Latest Recorded: ${latestRecorded.routeEmojiLabel()} " +
                         "${latestRecorded.durationSeconds.formatSampleDuration()} at ${latestRecorded.clock(now)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -344,7 +344,7 @@ private fun CurrentIntervalSamples(
     }
 
     Text(
-        text = "Current interval samples",
+        text = "Current Interval Samples",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -453,15 +453,15 @@ private fun DashboardSummary.nextSampleLabel(
     monitoringEnabled: Boolean,
 ): String =
     when {
-        !isReady -> "Setup needed"
+        !isReady -> "Setup Needed"
         !monitoringEnabled -> "Paused"
         else -> nextSampleAt?.relativeLabel(now) ?: "Not scheduled"
     }
 
 private fun DashboardIntervalState.boundaryLabel(): String =
     when (this) {
-        is DashboardIntervalState.Inside -> "Current interval ends"
-        is DashboardIntervalState.Outside -> "Next interval"
+        is DashboardIntervalState.Inside -> "Current Interval Ends"
+        is DashboardIntervalState.Outside -> "Next Interval"
     }
 
 private fun DashboardIntervalState.boundaryValue(now: ZonedDateTime): String =
