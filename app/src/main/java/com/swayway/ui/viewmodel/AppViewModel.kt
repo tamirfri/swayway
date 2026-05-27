@@ -32,6 +32,8 @@ import com.swayway.domain.directionTestGate
 import com.swayway.domain.resolveSharedLocation
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
+import com.swayway.worker.CommuteWorkScheduler
+import com.swayway.worker.syncCommuteWorkTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -126,9 +129,16 @@ class AppViewModel(
     private val secretRepository: SecretRepository,
     private val routeHistoryRepository: RouteHistoryRepository,
     private val locationProvider: LocationProvider,
+    private val commuteWorkScheduler: CommuteWorkScheduler = CommuteWorkScheduler.Noop,
     private val shortLinkExpander: ShortLinkExpander = OkHttpShortLinkExpander(OkHttpClient()),
     private val placeNameResolver: PlaceNameResolver = PlaceNameResolver { null },
 ) : ViewModel() {
+    init {
+        configRepository.configFlow
+            .syncCommuteWorkTo(commuteWorkScheduler)
+            .launchIn(viewModelScope)
+    }
+
     val config: StateFlow<AppConfig> =
         configRepository.configFlow
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppConfig())
@@ -429,6 +439,7 @@ class AppViewModel(
     fun saveSecrets(secrets: Secrets) {
         viewModelScope.launch(Dispatchers.IO) {
             secretRepository.saveSecrets(secrets)
+            commuteWorkScheduler.sync(config.value)
         }
     }
 

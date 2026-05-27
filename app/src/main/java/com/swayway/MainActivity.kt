@@ -20,6 +20,7 @@ import com.swayway.ui.navigation.SwayWayNavHost
 import com.swayway.ui.screens.CrashReportScreen
 import com.swayway.ui.theme.SwayWayTheme
 import com.swayway.ui.viewmodel.AppViewModel
+import com.swayway.worker.WorkManagerCommuteWorkScheduler
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: AppViewModel
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 secretRepository = secretRepository,
                 routeHistoryRepository = routeHistoryRepository,
                 locationProvider = locationProvider,
+                commuteWorkScheduler = WorkManagerCommuteWorkScheduler(this),
                 placeNameResolver = placeNameResolver,
             )
 
