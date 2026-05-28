@@ -41,11 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_BODY
-import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_TITLE
+import com.swayway.R
 import com.swayway.domain.AppConfig
 import com.swayway.domain.DashboardIntervalState
 import com.swayway.domain.DashboardSampleSummary
@@ -60,7 +62,6 @@ import com.swayway.domain.dashboardSummary
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.missingSetupRequirements
 import com.swayway.domain.spacedRouteEmojiLabel
-import com.swayway.ui.boldedTermsAnnotatedString
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -409,6 +410,8 @@ private fun NextSampleValue(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by remember { mutableStateOf(false) }
+    val infoTitle = stringResource(R.string.adaptive_sampling_info_title)
+    val infoBody = AnnotatedString.fromHtml(stringResource(R.string.adaptive_sampling_info_body))
 
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,7 +431,7 @@ private fun NextSampleValue(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
-                    contentDescription = "About $ADAPTIVE_SAMPLING_INFO_TITLE",
+                    contentDescription = "About $infoTitle",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -444,8 +447,8 @@ private fun NextSampleValue(
     if (showInfo) {
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text(ADAPTIVE_SAMPLING_INFO_TITLE) },
-            text = { Text(boldedTermsAnnotatedString(ADAPTIVE_SAMPLING_INFO_BODY)) },
+            title = { Text(infoTitle) },
+            text = { Text(infoBody) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },

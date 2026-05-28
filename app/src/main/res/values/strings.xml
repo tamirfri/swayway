@@ -1,3 +1,22 @@
 <resources>
     <string name="app_name">SwayWay</string>
+
+    <!--
+      Single source of truth for the "Max Check Interval" term. Used as the
+      Config slider label and inside the Adaptive sampling info dialog. The
+      dialog body repeats the same term verbatim with HTML emphasis tags;
+      changing the term here means updating both strings below.
+    -->
+    <string name="max_check_interval_label">Max Check Interval</string>
+    <string name="max_check_interval_slider_label">Max Check Interval: %1$d min</string>
+
+    <string name="adaptive_sampling_info_title">Adaptive sampling</string>
+    <string name="adaptive_sampling_info_body">
+        <![CDATA[
+        <b><i>Max Check Interval</i></b> is the longest gap SwayWay will wait between two route checks. Inside a <b>watch window</b>, the adaptive sampler picks the next check from the route duration and your <b>alert threshold</b>:<br/>
+        • If the route is already below the threshold, or the duration is unavailable, it waits the full <b><i>Max Check Interval</i></b>.<br/>
+        • If traffic is above the threshold, it checks sooner — around when the route could cross back, clamped between 1 minute and <b><i>Max Check Interval</i></b>.<br/>
+        Outside watch windows, it sleeps until the next window.
+        ]]>
+    </string>
 </resources>

@@ -75,20 +75,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.swayway.R
 import com.swayway.api.google.LatLng
 import com.swayway.domain.ACTIVATION_RADIUS_STEP_METERS
-import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_BODY
-import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_TITLE
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.MAX_ACTIVATION_RADIUS_METERS
-import com.swayway.domain.MAX_CHECK_INTERVAL_LABEL
 import com.swayway.domain.MAX_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
@@ -97,7 +98,6 @@ import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.domain.formatSampleDuration
 import com.swayway.permissions.BackgroundAccess
 import com.swayway.permissions.LocationPermissions
-import com.swayway.ui.boldedTermsAnnotatedString
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
@@ -272,11 +272,13 @@ fun ConfigScreen(
             label = "Commute Duration Target: ${draftConfig.alertThresholdMinutes} min",
             infoTitle = "Commute duration target",
             infoBody =
-                "When the live commute duration is at or below this target, the " +
-                    "first Telegram log message in the current watch window " +
-                    "uses a normal notification. Later checks in the same " +
-                    "window are sent silently so the chat record stays " +
-                    "complete without buzzing the phone again.",
+                AnnotatedString(
+                    "When the live commute duration is at or below this target, the " +
+                        "first Telegram log message in the current watch window " +
+                        "uses a normal notification. Later checks in the same " +
+                        "window are sent silently so the chat record stays " +
+                        "complete without buzzing the phone again.",
+                ),
         )
         Slider(
             value = draftConfig.alertThresholdMinutes.toFloat(),
@@ -365,12 +367,14 @@ private fun AdvancedSection(
         label = "Activation Radius: ${activationRadiusMeters.roundToInt().formatDistance()}",
         infoTitle = "Activation radius",
         infoBody =
-            "Maximum distance from a direction's origin (Home for Home→Work, " +
-                "Work for Work→Home) at which the worker fires. Each tick " +
-                "checks the phone's precise location: outside this radius, " +
-                "SwayWay skips the API call and waits for the next tick. " +
-                "Approximate location can be too broad for this gate, so " +
-                "SwayWay needs Precise location.",
+            AnnotatedString(
+                "Maximum distance from a direction's origin (Home for Home→Work, " +
+                    "Work for Work→Home) at which the worker fires. Each tick " +
+                    "checks the phone's precise location: outside this radius, " +
+                    "SwayWay skips the API call and waits for the next tick. " +
+                    "Approximate location can be too broad for this gate, so " +
+                    "SwayWay needs Precise location.",
+            ),
     )
     Slider(
         value = activationRadiusMeters,
@@ -399,9 +403,9 @@ private fun AdvancedSection(
         )
     SettingHeader(
         icon = Icons.Rounded.Timer,
-        label = "$MAX_CHECK_INTERVAL_LABEL: $checkIntervalMinutes min",
-        infoTitle = ADAPTIVE_SAMPLING_INFO_TITLE,
-        infoBody = ADAPTIVE_SAMPLING_INFO_BODY,
+        label = stringResource(R.string.max_check_interval_slider_label, checkIntervalMinutes),
+        infoTitle = stringResource(R.string.adaptive_sampling_info_title),
+        infoBody = AnnotatedString.fromHtml(stringResource(R.string.adaptive_sampling_info_body)),
     )
     Slider(
         value = checkIntervalMinutes.toFloat(),
@@ -824,7 +828,7 @@ private fun SettingHeader(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     infoTitle: String,
-    infoBody: String,
+    infoBody: AnnotatedString,
 ) {
     var showInfo by remember { mutableStateOf(false) }
 
@@ -847,7 +851,7 @@ private fun SettingHeader(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(infoTitle) },
-            text = { Text(boldedTermsAnnotatedString(infoBody)) },
+            text = { Text(infoBody) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },
