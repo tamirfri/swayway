@@ -187,23 +187,18 @@ fun HistoryScreen(
 
 @Composable
 private fun HistoryTableHeader() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(modifier = Modifier.width(20.dp))
-            HistoryHeaderCell(text = "Time", modifier = Modifier.width(46.dp))
-            HistoryHeaderCell(text = "Duration", modifier = Modifier.width(76.dp))
-            HistoryHeaderCell(text = "Route", modifier = Modifier.width(64.dp))
-            HistoryHeaderCell(text = "Tags", modifier = Modifier.weight(1f))
-        }
+        Spacer(modifier = Modifier.width(20.dp))
+        HistoryHeaderCell(text = "Time", modifier = Modifier.width(46.dp))
+        HistoryHeaderCell(text = "Duration", modifier = Modifier.width(76.dp))
+        HistoryHeaderCell(text = "Route", modifier = Modifier.width(64.dp))
+        HistoryHeaderCell(text = "Tags", modifier = Modifier.weight(1f))
     }
 }
 
