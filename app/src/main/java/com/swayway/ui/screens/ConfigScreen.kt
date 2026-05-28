@@ -80,12 +80,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.swayway.api.google.LatLng
 import com.swayway.domain.ACTIVATION_RADIUS_STEP_METERS
+import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_BODY
+import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_TITLE
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
 import com.swayway.domain.MAX_ACTIVATION_RADIUS_METERS
+import com.swayway.domain.MAX_CHECK_INTERVAL_LABEL
 import com.swayway.domain.MAX_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
@@ -395,12 +398,9 @@ private fun AdvancedSection(
         )
     SettingHeader(
         icon = Icons.Rounded.Timer,
-        label = "Upper Check Interval: $checkIntervalMinutes min",
-        infoTitle = "Upper check interval",
-        infoBody =
-            "Maximum time between two route checks. The adaptive sampler can " +
-                "shorten this when traffic is close to the threshold, but never " +
-                "extend it past this value.",
+        label = "$MAX_CHECK_INTERVAL_LABEL: $checkIntervalMinutes min",
+        infoTitle = ADAPTIVE_SAMPLING_INFO_TITLE,
+        infoBody = ADAPTIVE_SAMPLING_INFO_BODY,
     )
     Slider(
         value = checkIntervalMinutes.toFloat(),

@@ -14,11 +14,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +44,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_BODY
+import com.swayway.domain.ADAPTIVE_SAMPLING_INFO_TITLE
 import com.swayway.domain.AppConfig
 import com.swayway.domain.DashboardIntervalState
 import com.swayway.domain.DashboardSampleSummary
@@ -234,7 +237,7 @@ private fun SetupCard(
 private fun SetupRow(item: SetupRequirement) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Rounded.Info,
+            imageVector = Icons.Outlined.Info,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.size(18.dp),
@@ -295,7 +298,10 @@ private fun DashboardSummaryCard(
 @Composable
 private fun IntervalHeader(interval: DashboardIntervalState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Info, contentDescription = null)
+        // Clock icon, not ⓘ — interval timing is the section's subject, and a
+        // second ⓘ next to the clickable adaptive-sampling info ⓘ below would
+        // look like two equivalent buttons.
+        Icon(Icons.Rounded.Schedule, contentDescription = null)
         Spacer(modifier = Modifier.width(8.dp))
         Column {
             Text(
@@ -411,15 +417,13 @@ private fun NextSampleValue(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = { showInfo = true },
-                modifier = Modifier.size(28.dp),
-            ) {
+            // Match Config's SettingHeader info button: outlined ⓘ, default
+            // 24dp IconButton, default tint. One visual language for "tap for
+            // info" across the whole app.
+            IconButton(onClick = { showInfo = true }) {
                 Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = "About adaptive sampling",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = "About $ADAPTIVE_SAMPLING_INFO_TITLE",
                 )
             }
         }
@@ -433,17 +437,8 @@ private fun NextSampleValue(
     if (showInfo) {
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text("Adaptive sampling") },
-            text = {
-                Text(
-                    "Inside a watch window, SwayWay uses the route duration and your threshold " +
-                        "to choose the next check. If the route is already good enough, or the " +
-                        "duration is unavailable, it waits for the max interval. If traffic is " +
-                        "still above the threshold, it checks again around the time the route " +
-                        "could cross it, clamped between 1 minute and your max interval. Outside " +
-                        "watch windows, it sleeps until the next window.",
-                )
-            },
+            title = { Text(ADAPTIVE_SAMPLING_INFO_TITLE) },
+            text = { Text(ADAPTIVE_SAMPLING_INFO_BODY) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },

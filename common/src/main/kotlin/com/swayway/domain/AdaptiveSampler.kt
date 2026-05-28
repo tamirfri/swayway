@@ -40,3 +40,23 @@ fun String.toGoogleDurationOrNull(): Duration? {
     val seconds = removeSuffix("s").toDoubleOrNull() ?: return null
     return seconds.seconds
 }
+
+/**
+ * One shared explanation surfaced behind both ⓘ buttons that mention the
+ * "Max Check Interval" — the Config slider and the Dashboard's "Next Sample".
+ * One source of truth so the two screens never drift in vocabulary or
+ * algorithm description.
+ */
+const val MAX_CHECK_INTERVAL_LABEL: String = "Max Check Interval"
+
+const val ADAPTIVE_SAMPLING_INFO_TITLE: String = "Adaptive sampling & $MAX_CHECK_INTERVAL_LABEL"
+
+const val ADAPTIVE_SAMPLING_INFO_BODY: String =
+    "$MAX_CHECK_INTERVAL_LABEL is the longest gap SwayWay will wait between two route checks. " +
+        "Inside a watch window, the adaptive sampler picks the next check from the route duration " +
+        "and your alert threshold:\n" +
+        "• If the route is already below the threshold, or the duration is unavailable, it waits " +
+        "the full $MAX_CHECK_INTERVAL_LABEL.\n" +
+        "• If traffic is above the threshold, it checks sooner — around when the route could cross " +
+        "back, clamped between 1 minute and $MAX_CHECK_INTERVAL_LABEL.\n" +
+        "Outside watch windows, it sleeps until the next window."
