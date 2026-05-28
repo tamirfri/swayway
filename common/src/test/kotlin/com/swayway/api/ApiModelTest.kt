@@ -38,6 +38,9 @@ class ApiModelTest {
 
         assertEquals("DRIVE", request.travelMode)
         assertEquals("TRAFFIC_AWARE_OPTIMAL", request.routingPreference)
+        // PESSIMISTIC biases the duration estimate upward — better for
+        // "warn me before the commute hurts" than the default BEST_GUESS.
+        assertEquals("PESSIMISTIC", request.trafficModel)
         assertFalse(request.computeAlternativeRoutes)
     }
 
@@ -52,6 +55,7 @@ class ApiModelTest {
 
         assertTrue(encoded.contains(""""travelMode":"DRIVE""""))
         assertTrue(encoded.contains(""""routingPreference":"TRAFFIC_AWARE_OPTIMAL""""))
+        assertTrue(encoded.contains(""""trafficModel":"PESSIMISTIC""""))
         assertFalse(encoded.contains("departureTime"))
     }
 
