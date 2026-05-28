@@ -411,7 +411,7 @@ private fun NextSampleValue(
 ) {
     var showInfo by remember { mutableStateOf(false) }
     val infoTitle = stringResource(R.string.adaptive_sampling_info_title)
-    val infoBody = AnnotatedString.fromHtml(stringResource(R.string.adaptive_sampling_info_body))
+    val infoBody = stringResource(R.string.adaptive_sampling_info_body)
 
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,7 +448,7 @@ private fun NextSampleValue(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(infoTitle) },
-            text = { Text(infoBody) },
+            text = { Text(AnnotatedString.fromHtml(infoBody)) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },

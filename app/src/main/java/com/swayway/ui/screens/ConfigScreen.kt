@@ -271,7 +271,7 @@ fun ConfigScreen(
             icon = Icons.Rounded.Timer,
             label = stringResource(R.string.commute_duration_target_slider_label, draftConfig.alertThresholdMinutes),
             infoTitle = stringResource(R.string.commute_duration_target_info_title),
-            infoBody = AnnotatedString(stringResource(R.string.commute_duration_target_info_body)),
+            infoBody = stringResource(R.string.commute_duration_target_info_body),
         )
         Slider(
             value = draftConfig.alertThresholdMinutes.toFloat(),
@@ -363,7 +363,7 @@ private fun AdvancedSection(
                 activationRadiusMeters.roundToInt().formatDistance(),
             ),
         infoTitle = stringResource(R.string.activation_radius_info_title),
-        infoBody = AnnotatedString(stringResource(R.string.activation_radius_info_body)),
+        infoBody = stringResource(R.string.activation_radius_info_body),
     )
     Slider(
         value = activationRadiusMeters,
@@ -394,7 +394,7 @@ private fun AdvancedSection(
         icon = Icons.Rounded.Timer,
         label = stringResource(R.string.max_check_interval_slider_label, checkIntervalMinutes),
         infoTitle = stringResource(R.string.adaptive_sampling_info_title),
-        infoBody = AnnotatedString.fromHtml(stringResource(R.string.adaptive_sampling_info_body)),
+        infoBody = stringResource(R.string.adaptive_sampling_info_body),
     )
     Slider(
         value = checkIntervalMinutes.toFloat(),
@@ -817,7 +817,7 @@ private fun SettingHeader(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     infoTitle: String,
-    infoBody: AnnotatedString,
+    infoBody: String,
 ) {
     var showInfo by remember { mutableStateOf(false) }
 
@@ -840,7 +840,10 @@ private fun SettingHeader(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(infoTitle) },
-            text = { Text(infoBody) },
+            // fromHtml renders <b>/<i> tags; on tag-free strings it returns
+            // a plain AnnotatedString, so plain-text callers don't pay any
+            // price for going through it.
+            text = { Text(AnnotatedString.fromHtml(infoBody)) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },
