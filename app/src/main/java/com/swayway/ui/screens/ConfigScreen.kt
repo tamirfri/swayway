@@ -97,6 +97,7 @@ import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.domain.formatSampleDuration
 import com.swayway.permissions.BackgroundAccess
 import com.swayway.permissions.LocationPermissions
+import com.swayway.ui.boldedTermsAnnotatedString
 import com.swayway.ui.viewmodel.PasteStatus
 import com.swayway.ui.viewmodel.PendingLocation
 import com.swayway.ui.viewmodel.TestStatus
@@ -846,7 +847,7 @@ private fun SettingHeader(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(infoTitle) },
-            text = { Text(infoBody) },
+            text = { Text(boldedTermsAnnotatedString(infoBody)) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },

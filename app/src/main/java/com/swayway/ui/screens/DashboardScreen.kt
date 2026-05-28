@@ -60,6 +60,7 @@ import com.swayway.domain.dashboardSummary
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.missingSetupRequirements
 import com.swayway.domain.spacedRouteEmojiLabel
+import com.swayway.ui.boldedTermsAnnotatedString
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -444,7 +445,7 @@ private fun NextSampleValue(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(ADAPTIVE_SAMPLING_INFO_TITLE) },
-            text = { Text(ADAPTIVE_SAMPLING_INFO_BODY) },
+            text = { Text(boldedTermsAnnotatedString(ADAPTIVE_SAMPLING_INFO_BODY)) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },
