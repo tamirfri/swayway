@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -237,7 +237,7 @@ private fun SetupCard(
 private fun SetupRow(item: SetupRequirement) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Outlined.Info,
+            imageVector = Icons.Rounded.Info,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.size(18.dp),
@@ -417,13 +417,19 @@ private fun NextSampleValue(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            // Match Config's SettingHeader info button: outlined ⓘ, default
-            // 24dp IconButton, default tint. One visual language for "tap for
-            // info" across the whole app.
-            IconButton(onClick = { showInfo = true }) {
+            // Smaller and filled-rounded on purpose: Dashboard is read-mostly,
+            // so the ⓘ should feel secondary to the labels around it. Config's
+            // ⓘ uses the louder default size + outlined style to match its
+            // action-heavy layout — they're allowed to differ.
+            IconButton(
+                onClick = { showInfo = true },
+                modifier = Modifier.size(28.dp),
+            ) {
                 Icon(
-                    imageVector = Icons.Outlined.Info,
+                    imageVector = Icons.Rounded.Info,
                     contentDescription = "About $ADAPTIVE_SAMPLING_INFO_TITLE",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
