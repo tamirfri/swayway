@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -23,7 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -158,13 +157,14 @@ fun HistoryScreen(
                         item {
                             HistoryTableHeader()
                         }
-                        items(
+                        itemsIndexed(
                             items = interval.samples,
-                            key = { sample -> sample.selectionKey() },
-                        ) { sample ->
+                            key = { _, sample -> sample.selectionKey() },
+                        ) { index, sample ->
                             SampleItem(
                                 sample = sample,
                                 timeFormat = timeFormat,
+                                isStriped = index % 2 == 1,
                                 isFastest = interval.isFastest(sample),
                                 isSlowest = interval.isSlowest(sample),
                                 isSelected = sample.id in selectedIds,
@@ -187,12 +187,15 @@ fun HistoryScreen(
 
 @Composable
 private fun HistoryTableHeader() {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(modifier = Modifier.width(20.dp))
@@ -201,7 +204,6 @@ private fun HistoryTableHeader() {
             HistoryHeaderCell(text = "Route", modifier = Modifier.width(64.dp))
             HistoryHeaderCell(text = "Tags", modifier = Modifier.weight(1f))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -313,6 +315,7 @@ private fun EmptyHistoryState() {
 fun SampleItem(
     sample: RouteSample,
     timeFormat: DateTimeFormatter,
+    isStriped: Boolean = false,
     isFastest: Boolean = false,
     isSlowest: Boolean = false,
     isSelected: Boolean = false,
@@ -339,95 +342,94 @@ fun SampleItem(
         color =
             if (isSelected) {
                 MaterialTheme.colorScheme.primaryContainer
+            } else if (isStriped) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
             } else {
                 MaterialTheme.colorScheme.surface
             },
     ) {
-        Column {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isSelected) {
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Spacer(modifier = Modifier.width(16.dp))
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = timeFormat.format(Instant.ofEpochMilli(sample.timestamp)),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.width(46.dp),
+            )
+            Text(
+                text = sample.durationSeconds.formatSampleDuration(),
+                style = MaterialTheme.typography.bodyMedium,
+                color =
+                    when {
+                        isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
+                        isSlowest && !isFastest -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.width(76.dp),
+            )
+            Text(
+                text = sample.direction.spacedRouteEmojiLabel(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.width(64.dp),
+            )
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                if (isSelected) {
-                    Icon(
-                        Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                if (isFastest) {
+                    HistoryLabel(
+                        text = "FAST",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                } else {
-                    Spacer(modifier = Modifier.width(16.dp))
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = timeFormat.format(Instant.ofEpochMilli(sample.timestamp)),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.width(46.dp),
-                )
-                Text(
-                    text = sample.durationSeconds.formatSampleDuration(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        when {
-                            isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
-                            isSlowest && !isFastest -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                    fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.width(76.dp),
-                )
-                Text(
-                    text = sample.direction.spacedRouteEmojiLabel(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.width(64.dp),
-                )
-                FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    if (isFastest) {
-                        HistoryLabel(
-                            text = "FAST",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    if (isSlowest) {
-                        HistoryLabel(
-                            text = "SLOW",
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                    if (isDelayed) {
-                        HistoryLabel(
-                            text = "DELAY",
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        )
-                    }
-                    if (sample.triggerSource == TriggerSource.Test) {
-                        HistoryLabel(
-                            text = "TEST",
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                    }
+                if (isSlowest) {
+                    HistoryLabel(
+                        text = "SLOW",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+                if (isDelayed) {
+                    HistoryLabel(
+                        text = "DELAY",
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    )
+                }
+                if (sample.triggerSource == TriggerSource.Test) {
+                    HistoryLabel(
+                        text = "TEST",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
