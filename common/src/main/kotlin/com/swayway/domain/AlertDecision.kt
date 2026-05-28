@@ -18,9 +18,9 @@ import java.util.Locale
  * - [Skip] — nothing to send (no chat configured, or no duration to log).
  * - [Log] — a message to dispatch to Telegram.
  *   - [Log.loud] drives `disable_notification` (loud=true → notification=on).
- *   - [Log.pinAfterSend] is `true` only on the *first* loud message per
- *     watch-window day, so the pinned message always reflects the latest
- *     threshold-crossing without thrashing on every silent log.
+ *   - [Log.pinAfterSend] is `true` for every below-threshold ✅ message, so
+ *     the pin always reflects the latest ready commute even when repeats are
+ *     sent silently.
  */
 sealed interface AlertDecision {
     data object Skip : AlertDecision
@@ -70,7 +70,7 @@ fun AppConfig.alertDecision(
                 now = now,
             ),
         loud = firstLoudOfWindow,
-        pinAfterSend = firstLoudOfWindow,
+        pinAfterSend = belowThreshold,
     )
 }
 

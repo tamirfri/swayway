@@ -228,9 +228,9 @@ class CommuteWorker(
     /**
      * Dispatch one [AlertDecision] to Telegram. The Telegram chat is the
      * user's log stream: every check produces a message, loud or silent.
-     * Loud messages additionally roll the pin forward (unpin previous,
-     * pin new) so the chat's pinned slot always reflects the latest
-     * threshold-crossing event.
+     * Below-threshold ✅ messages additionally replace the pinned message so
+     * the chat's pin always reflects the latest ready commute. Repeated ✅
+     * logs remain silent after the first loud one in a window.
      *
      * Errors talking to Telegram are logged but never thrown — the worker
      * has already done its primary job (Routes call + Room write); failing
@@ -269,45 +269,46 @@ class CommuteWorker(
 
         if (!decision.pinAfterSend) return
 
-        // Read previousLoudId fresh inside the same DataStore transaction so
-        // we never carry a stale id across the multi-second Telegram I/O.
-        // The transform writes the new id atomically.
-        val newLoudId = messageResult.message_id
-        var previousLoudId: Long? = null
-        workerStateRepository.update { current ->
-            previousLoudId = current.lastLoudMessageId
-            current.copy(
-                lastLoudAtEpochMillis = nowEpochMillis,
-                lastLoudMessageId = newLoudId,
-            )
+        val newPinnedId = messageResult.message_id
+
+        try {
+            val unpinResponse =
+                telegramApi.unpinAllChatMessages(
+                    url = telegramMethodUrl(telegramToken, "unpinAllChatMessages"),
+                    chatId = decision.chatId,
+                )
+            if (!unpinResponse.ok || unpinResponse.result != true) {
+                Log.w(TAG, "Telegram unpinAllChatMessages returned not-ok: ${unpinResponse.description}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to clear pinned messages before pinning $newPinnedId", e)
         }
 
-        // Roll the pin: unpin previous loud message (best-effort), pin new.
-        previousLoudId?.let { prevId ->
+        val pinResponse =
             try {
-                telegramApi.unpinChatMessage(
-                    url = telegramMethodUrl(telegramToken, "unpinChatMessage"),
+                telegramApi.pinChatMessage(
+                    url = telegramMethodUrl(telegramToken, "pinChatMessage"),
                     chatId = decision.chatId,
-                    messageId = prevId,
+                    messageId = newPinnedId,
+                    disableNotification = true,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to unpin previous loud message $prevId", e)
+                Log.e(TAG, "Failed to pin message $newPinnedId", e)
+                return
             }
+        if (!pinResponse.ok || pinResponse.result != true) {
+            Log.w(TAG, "Telegram pinChatMessage returned not-ok: ${pinResponse.description}")
+            return
         }
 
-        try {
-            telegramApi.pinChatMessage(
-                url = telegramMethodUrl(telegramToken, "pinChatMessage"),
-                chatId = decision.chatId,
-                messageId = newLoudId,
-                disableNotification = true,
+        workerStateRepository.update { current ->
+            current.copy(
+                lastLoudAtEpochMillis = if (decision.loud) nowEpochMillis else current.lastLoudAtEpochMillis,
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to pin loud message $newLoudId", e)
         }
     }
 

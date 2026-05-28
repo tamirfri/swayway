@@ -122,10 +122,6 @@ data class WorkerState(
     // message, but only the first one that crosses the threshold each window
     // is loud. Silent log messages don't update this.
     val lastLoudAtEpochMillis: Long? = null,
-    // Telegram message_id of the most recent loud message, so the next loud
-    // message can unpin its predecessor before pinning itself. Null if we've
-    // never sent a loud message.
-    val lastLoudMessageId: Long? = null,
 )
 
 data class Secrets(

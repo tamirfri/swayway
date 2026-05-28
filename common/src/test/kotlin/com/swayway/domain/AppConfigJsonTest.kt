@@ -32,10 +32,25 @@ class AppConfigJsonTest {
 
     @Test
     fun workerStateRoundTrip() {
-        val state = WorkerState(lastLoudAtEpochMillis = 1_700_000_000_000L, lastLoudMessageId = 4242L)
+        val state = WorkerState(lastLoudAtEpochMillis = 1_700_000_000_000L)
         val encoded = AppConfigJson.encode(state)
         val decoded = AppConfigJson.decodeWorkerState(encoded)
         assertEquals(state, decoded)
+    }
+
+    @Test
+    fun workerStateIgnoresRemovedPinId() {
+        val decoded =
+            AppConfigJson.decodeWorkerState(
+                """
+                {
+                  "lastLoudAtEpochMillis": 1700000000000,
+                  "lastLoudMessageId": 4242
+                }
+                """.trimIndent(),
+            )
+
+        assertEquals(WorkerState(lastLoudAtEpochMillis = 1_700_000_000_000L), decoded)
     }
 
     @Test

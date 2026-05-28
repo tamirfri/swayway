@@ -36,15 +36,14 @@ interface TelegramApi {
     ): TelegramResponse<Boolean>
 
     /**
-     * Unpin a specific message. Used to roll the pin forward each time a new
-     * loud log message lands — the chat's pinned message always reflects the
-     * latest threshold-crossing event without manual cleanup.
+     * Clear existing pins before pinning the latest ✅ route-ready log.
+     * Private chats support this without additional rights; groups/channels
+     * require the usual Telegram pin permissions.
      */
     @POST
-    suspend fun unpinChatMessage(
+    suspend fun unpinAllChatMessages(
         @Url url: String,
         @Query("chat_id") chatId: String,
-        @Query("message_id") messageId: Long,
     ): TelegramResponse<Boolean>
 }
 

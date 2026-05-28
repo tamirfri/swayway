@@ -78,7 +78,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun belowThresholdRepeatInSameWindowIsSilent() {
+    fun belowThresholdRepeatInSameWindowIsSilentAndPins() {
         // Loud alert was 5 minutes ago — same window-day → downgrade to silent.
         val priorLoudInstant = configuredAt.minusMinutes(5).toInstant().toEpochMilli()
         val state = WorkerState(lastLoudAtEpochMillis = priorLoudInstant)
@@ -92,7 +92,7 @@ class AlertDecisionTest {
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(!decision.loud, "expected silent on repeat below-threshold; got loud")
-        assertTrue(!decision.pinAfterSend)
+        assertTrue(decision.pinAfterSend)
     }
 
     @Test
@@ -114,7 +114,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun aboveThresholdLogsSilently() {
+    fun aboveThresholdLogsSilentlyAndDoesNotPin() {
         val decision =
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
@@ -171,7 +171,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun errorLogIsSilentAndIncludesCause() {
+    fun errorLogIsSilentAndDoesNotPin() {
         val decision =
             readyConfig.errorLog(
                 direction = Direction.HomeToWork,
