@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTimeFilled
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -301,7 +301,7 @@ private fun IntervalHeader(interval: DashboardIntervalState) {
         // Clock icon, not ⓘ — interval timing is the section's subject, and a
         // second ⓘ next to the clickable adaptive-sampling info ⓘ below would
         // look like two equivalent buttons.
-        Icon(Icons.Rounded.Schedule, contentDescription = null)
+        Icon(Icons.Rounded.AccessTimeFilled, contentDescription = null)
         Spacer(modifier = Modifier.width(8.dp))
         Column {
             Text(

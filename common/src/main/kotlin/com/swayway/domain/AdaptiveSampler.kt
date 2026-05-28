@@ -49,7 +49,7 @@ fun String.toGoogleDurationOrNull(): Duration? {
  */
 const val MAX_CHECK_INTERVAL_LABEL: String = "Max Check Interval"
 
-const val ADAPTIVE_SAMPLING_INFO_TITLE: String = "Adaptive sampling & $MAX_CHECK_INTERVAL_LABEL"
+const val ADAPTIVE_SAMPLING_INFO_TITLE: String = "Adaptive sampling"
 
 const val ADAPTIVE_SAMPLING_INFO_BODY: String =
     "$MAX_CHECK_INTERVAL_LABEL is the longest gap SwayWay will wait between two route checks. " +
