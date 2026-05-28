@@ -59,9 +59,9 @@ class ConfigScreenTest {
     }
 
     @Test
-    fun successMessageAlwaysIncludesSeconds() {
+    fun successMessageShowsOneDecimalMinute() {
         assertEquals(
-            "21m 0s ✅",
+            "21.0m ✅",
             DirectionTestResult.Success(durationSeconds = 21 * 60).userMessage(Direction.HomeToWork),
         )
     }

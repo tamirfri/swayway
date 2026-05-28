@@ -1,9 +1,7 @@
 package com.swayway.domain
 
-fun Int.formatSampleDuration(): String {
-    val minutes = this / SECONDS_PER_MINUTE
-    val seconds = this % SECONDS_PER_MINUTE
-    return "${minutes}m ${seconds}s"
-}
+import java.util.Locale
+
+fun Int.formatSampleDuration(): String = String.format(Locale.ROOT, "%.1fm", this / SECONDS_PER_MINUTE.toDouble())
 
 private const val SECONDS_PER_MINUTE = 60

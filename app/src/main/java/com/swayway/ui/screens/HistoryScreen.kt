@@ -1,6 +1,5 @@
 package com.swayway.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,19 +9,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -39,7 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.History
 import com.swayway.domain.RouteSample
@@ -100,8 +103,7 @@ fun HistoryScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         ) {
             item {
                 Text(
@@ -133,9 +135,9 @@ fun HistoryScreen(
                     item {
                         Text(
                             text = day.date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                         )
                     }
 
@@ -147,11 +149,14 @@ fun HistoryScreen(
                                         .firstOrNull()
                                         ?.direction
                                         ?.spacedRouteEmojiLabel() ?: interval.label,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                             )
+                        }
+                        item {
+                            HistoryTableHeader()
                         }
                         items(
                             items = interval.samples,
@@ -181,6 +186,42 @@ fun HistoryScreen(
 }
 
 @Composable
+private fun HistoryTableHeader() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(modifier = Modifier.width(20.dp))
+            HistoryHeaderCell(text = "Time", modifier = Modifier.width(46.dp))
+            HistoryHeaderCell(text = "Duration", modifier = Modifier.width(76.dp))
+            HistoryHeaderCell(text = "Route", modifier = Modifier.width(64.dp))
+            HistoryHeaderCell(text = "Tags", modifier = Modifier.weight(1f))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun HistoryHeaderCell(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun HistorySelectionBar(
     selectedCount: Int,
     onDelete: () -> Unit,
@@ -189,7 +230,7 @@ private fun HistorySelectionBar(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -279,83 +320,114 @@ fun SampleItem(
 ) {
     val isDelayed = sample.delaySeconds > 300 // More than 5 mins
     val canSelect = sample.id > 0
+    val toggleModifier =
+        if (canSelect) {
+            Modifier.toggleable(
+                value = isSelected,
+                role = Role.Checkbox,
+                onValueChange = onSelectedChange,
+            )
+        } else {
+            Modifier
+        }
 
-    Card(
+    Surface(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(enabled = canSelect) { onSelectedChange(!isSelected) },
+                .then(toggleModifier),
+        color =
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
-                    .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = isSelected,
-                onCheckedChange = onSelectedChange,
-                enabled = canSelect,
-            )
-            Text(
-                text = timeFormat.format(Instant.ofEpochMilli(sample.timestamp)),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = sample.durationSeconds.formatSampleDuration(),
-                style = MaterialTheme.typography.titleSmall,
-                color =
-                    when {
-                        isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
-                        isSlowest && !isFastest -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = sample.direction.spacedRouteEmojiLabel(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        Column {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isFastest) {
-                    HistoryLabel(
-                        text = "FAST",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                if (isSelected) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
+                } else {
+                    Spacer(modifier = Modifier.width(16.dp))
                 }
-                if (isSlowest) {
-                    HistoryLabel(
-                        text = "SLOW",
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-                if (isDelayed) {
-                    HistoryLabel(
-                        text = "DELAY",
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    )
-                }
-                if (sample.triggerSource == TriggerSource.Test) {
-                    HistoryLabel(
-                        text = "TEST",
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = timeFormat.format(Instant.ofEpochMilli(sample.timestamp)),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.width(46.dp),
+                )
+                Text(
+                    text = sample.durationSeconds.formatSampleDuration(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        when {
+                            isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
+                            isSlowest && !isFastest -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                    fontWeight = if (isFastest || isSlowest) FontWeight.Black else FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.width(76.dp),
+                )
+                Text(
+                    text = sample.direction.spacedRouteEmojiLabel(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.width(64.dp),
+                )
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    if (isFastest) {
+                        HistoryLabel(
+                            text = "FAST",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    if (isSlowest) {
+                        HistoryLabel(
+                            text = "SLOW",
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                    if (isDelayed) {
+                        HistoryLabel(
+                            text = "DELAY",
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        )
+                    }
+                    if (sample.triggerSource == TriggerSource.Test) {
+                        HistoryLabel(
+                            text = "TEST",
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -374,7 +446,7 @@ private fun HistoryLabel(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+            modifier = Modifier.padding(horizontal = 3.dp),
         )
     }
 }
