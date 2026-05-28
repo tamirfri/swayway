@@ -10,6 +10,14 @@
     <string name="max_check_interval_label">Max Check Interval</string>
     <string name="max_check_interval_slider_label">Max Check Interval: %1$d min</string>
 
+    <string name="commute_duration_target_slider_label">Commute Duration Target: %1$d min</string>
+    <string name="commute_duration_target_info_title">Commute duration target</string>
+    <string name="commute_duration_target_info_body">When the live commute duration is at or below this target, the first Telegram log message in the current watch window uses a normal notification. Later checks in the same window are sent silently so the chat record stays complete without buzzing the phone again.</string>
+
+    <string name="activation_radius_slider_label">Activation Radius: %1$s</string>
+    <string name="activation_radius_info_title">Activation radius</string>
+    <string name="activation_radius_info_body">Maximum distance from a direction\'s origin (Home for Home→Work, Work for Work→Home) at which the worker fires. Each tick checks the phone\'s precise location: outside this radius, SwayWay skips the API call and waits for the next tick. Approximate location can be too broad for this gate, so SwayWay needs Precise location.</string>
+
     <string name="adaptive_sampling_info_title">Adaptive sampling</string>
     <string name="adaptive_sampling_info_body">
         <![CDATA[

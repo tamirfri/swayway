@@ -269,16 +269,9 @@ fun ConfigScreen(
 
         SettingHeader(
             icon = Icons.Rounded.Timer,
-            label = "Commute Duration Target: ${draftConfig.alertThresholdMinutes} min",
-            infoTitle = "Commute duration target",
-            infoBody =
-                AnnotatedString(
-                    "When the live commute duration is at or below this target, the " +
-                        "first Telegram log message in the current watch window " +
-                        "uses a normal notification. Later checks in the same " +
-                        "window are sent silently so the chat record stays " +
-                        "complete without buzzing the phone again.",
-                ),
+            label = stringResource(R.string.commute_duration_target_slider_label, draftConfig.alertThresholdMinutes),
+            infoTitle = stringResource(R.string.commute_duration_target_info_title),
+            infoBody = AnnotatedString(stringResource(R.string.commute_duration_target_info_body)),
         )
         Slider(
             value = draftConfig.alertThresholdMinutes.toFloat(),
@@ -364,17 +357,13 @@ private fun AdvancedSection(
         )
     SettingHeader(
         icon = Icons.Rounded.Map,
-        label = "Activation Radius: ${activationRadiusMeters.roundToInt().formatDistance()}",
-        infoTitle = "Activation radius",
-        infoBody =
-            AnnotatedString(
-                "Maximum distance from a direction's origin (Home for Home→Work, " +
-                    "Work for Work→Home) at which the worker fires. Each tick " +
-                    "checks the phone's precise location: outside this radius, " +
-                    "SwayWay skips the API call and waits for the next tick. " +
-                    "Approximate location can be too broad for this gate, so " +
-                    "SwayWay needs Precise location.",
+        label =
+            stringResource(
+                R.string.activation_radius_slider_label,
+                activationRadiusMeters.roundToInt().formatDistance(),
             ),
+        infoTitle = stringResource(R.string.activation_radius_info_title),
+        infoBody = AnnotatedString(stringResource(R.string.activation_radius_info_body)),
     )
     Slider(
         value = activationRadiusMeters,
