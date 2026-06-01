@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,13 +44,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MultiChoiceSegmentedButtonRow
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -76,6 +77,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
@@ -965,27 +968,40 @@ private fun WatchWindowsSection(
 }
 
 /**
- * Sun-Sat chips. Sun-first matches the app's Sun-Thu default workweek and the
+ * Sun-Sat button group. Sun-first matches the app's Sun-Thu default workweek and the
  * region's calendar convention. The underlying [DayOfWeek] is ISO (Mon=1),
  * so [WeekdayDisplayOrder] explicitly lists the presentation order.
  */
 @Composable
-private fun WeekdayChipRow(
+private fun WeekdayButtonGroup(
     selected: Set<DayOfWeek>,
     onChanged: (Set<DayOfWeek>) -> Unit,
 ) {
-    // Read locale through LocalLocale so a system-locale change recomposes
-    // the chip labels rather than baking in stale defaults.
     val locale = LocalLocale.current.platformLocale
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        WeekdayDisplayOrder.forEach { day ->
+    MultiChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth(),
+        space = 0.dp,
+    ) {
+        WeekdayDisplayOrder.forEachIndexed { index, day ->
             val isSelected = day in selected
-            FilterChip(
-                selected = isSelected,
-                onClick = {
-                    onChanged(if (isSelected) selected - day else selected + day)
+            SegmentedButton(
+                checked = isSelected,
+                onCheckedChange = { checked ->
+                    onChanged(if (checked) selected + day else selected - day)
                 },
-                label = { Text(day.shortLabel(locale)) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = WeekdayDisplayOrder.size),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = day.fullLabel(locale) },
+                contentPadding = PaddingValues(horizontal = 0.dp),
+                icon = {},
+                label = {
+                    Text(
+                        text = day.narrowLabel(locale),
+                        maxLines = 1,
+                    )
+                },
             )
         }
     }
@@ -1004,14 +1020,16 @@ private val WeekdayDisplayOrder: List<DayOfWeek> =
         DayOfWeek.SATURDAY,
     )
 
-private fun DayOfWeek.shortLabel(locale: Locale): String = getDisplayName(TextStyle.SHORT, locale)
+private fun DayOfWeek.narrowLabel(locale: Locale): String = getDisplayName(TextStyle.NARROW, locale)
+
+private fun DayOfWeek.fullLabel(locale: Locale): String = getDisplayName(TextStyle.FULL, locale)
 
 /**
- * One direction's row: weekday chips choose the active days, a Switch toggles
- * whether the direction has a time window, and two time pills open Material 3
- * TimePicker dialogs for start/end. Disabling the window preserves the user's
- * last configured times — re-enabling restores them rather than snapping to a
- * default the user might not want.
+ * One direction's row: the weekday button group chooses the active days, a
+ * Switch toggles whether the direction has a time window, and two time pills
+ * open Material 3 TimePicker dialogs for start/end. Disabling the window
+ * preserves the user's last configured times — re-enabling restores them
+ * rather than snapping to a default the user might not want.
  */
 @Composable
 private fun DirectionWindowRow(
@@ -1068,7 +1086,7 @@ private fun DirectionWindowRow(
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        WeekdayChipRow(
+        WeekdayButtonGroup(
             selected = weekdays,
             onChanged = onWeekdaysChanged,
         )
