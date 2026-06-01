@@ -3,6 +3,8 @@ package com.swayway.domain
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /**
  * JSON I/O for the persisted [AppConfig] blob.
@@ -35,12 +37,12 @@ object AppConfigJson {
             coerceInputValues = false
         }
 
-    private val EXACT_WRITER = Json { }
+    private val EXACT_WRITER = Json
 
     fun decode(json: String?): AppConfig {
         val text = json?.takeIf { it.isNotBlank() } ?: return AppConfig()
         return try {
-            FORGIVING_READER.decodeFromString<AppConfig>(text)
+            FORGIVING_READER.decodeFromString<AppConfig>(withLegacyDurationTargets(text))
         } catch (_: SerializationException) {
             AppConfig()
         }
@@ -58,4 +60,15 @@ object AppConfigJson {
     }
 
     fun encode(state: WorkerState): String = EXACT_WRITER.encodeToString(state)
+
+    private fun withLegacyDurationTargets(text: String): String {
+        val element = FORGIVING_READER.parseToJsonElement(text)
+        if (element !is JsonObject) return text
+
+        val legacyTarget = element["alertThresholdMinutes"] ?: return text
+        val migrated = element.jsonObject.toMutableMap()
+        migrated.putIfAbsent("homeToWorkDurationTargetMinutes", legacyTarget)
+        migrated.putIfAbsent("workToHomeDurationTargetMinutes", legacyTarget)
+        return JsonObject(migrated).toString()
+    }
 }

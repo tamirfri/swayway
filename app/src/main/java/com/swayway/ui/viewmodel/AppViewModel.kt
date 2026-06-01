@@ -381,8 +381,8 @@ class AppViewModel(
      *
      * On success, writes a [RouteSample] with [TriggerSource.Test] to Room
      * and sends a silent Telegram log line (so the chat history records the
-     * test). The pin and "loud once per window" state are not touched —
-     * tests don't pretend to be the first organic alert of the day.
+     * test). The "loud once per window" state is not touched — tests don't
+     * pretend to be the first organic alert of the day.
      */
     fun runDirectionTest(
         direction: Direction,

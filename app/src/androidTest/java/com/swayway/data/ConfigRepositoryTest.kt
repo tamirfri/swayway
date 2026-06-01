@@ -33,14 +33,14 @@ class ConfigRepositoryTest {
 
     @ParameterizedTest(name = "[{index}] hasHome={1} hasWork={5} chat={9} monitoring={8}")
     @CsvSource(
-        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | thresh
+        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | h2wTarget | w2hTarget
         // Full — every nullable populated. Radius and interval at the
         // upper end of the valid UI range.
-        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 5000,  20,        true,        '123456789',   25",
+        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 5000,  20,        true,        '123456789',   25,  35",
         // Defaults only — every nullable null, primitives at AppConfig defaults.
-        "        ,         ,            ,        ,         ,            ,    3000,  10,        false,                 ,    30",
+        "        ,         ,            ,        ,         ,            ,    3000,  10,        false,                 ,    30,  30",
         // Partial — locations set, no chat ID, monitoring off. Min radius/interval.
-        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    2000,  1,         false,                 ,    30",
+        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    2000,  1,         false,                 ,    30,  20",
     )
     fun updateThenObserveYieldsTheSameConfig(
         homeLat: Double?,
@@ -53,7 +53,8 @@ class ConfigRepositoryTest {
         checkIntervalMinutes: Int,
         isMonitoringEnabled: Boolean,
         telegramChatId: String?,
-        alertThresholdMinutes: Int,
+        homeToWorkDurationTargetMinutes: Int,
+        workToHomeDurationTargetMinutes: Int,
     ) = runBlocking {
         val config =
             AppConfig(
@@ -63,7 +64,8 @@ class ConfigRepositoryTest {
                 checkIntervalMinutes = checkIntervalMinutes,
                 isMonitoringEnabled = isMonitoringEnabled,
                 telegramChatId = telegramChatId,
-                alertThresholdMinutes = alertThresholdMinutes,
+                homeToWorkDurationTargetMinutes = homeToWorkDurationTargetMinutes,
+                workToHomeDurationTargetMinutes = workToHomeDurationTargetMinutes,
             )
         configRepository.updateConfig(config)
         assertEquals(config, configRepository.configFlow.first())

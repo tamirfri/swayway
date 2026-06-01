@@ -13,7 +13,8 @@ class DashboardSummaryTest {
     private val config =
         AppConfig(
             isMonitoringEnabled = true,
-            alertThresholdMinutes = 30,
+            homeToWorkDurationTargetMinutes = 30,
+            workToHomeDurationTargetMinutes = 45,
             checkIntervalMinutes = 10,
             homeToWorkWindow = TimeWindow.ofHours(startHour = 8, endHour = 11),
             workToHomeWindow = TimeWindow.ofHours(startHour = 16, endHour = 20),
@@ -96,6 +97,21 @@ class DashboardSummaryTest {
         val summary = config.dashboardSummary(History(listOf(latest)), now)
 
         assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 0), summary.nextSampleAt)
+    }
+
+    @Test
+    fun nextSampleUsesTheActiveDirectionsTarget() {
+        val now = at(dayOfWeekIso = 1, hour = 16, minute = 40)
+        val latest =
+            sample(
+                timestamp = at(dayOfWeekIso = 1, hour = 16, minute = 40),
+                durationSeconds = 35 * 60,
+                direction = Direction.WorkToHome,
+            )
+
+        val summary = config.dashboardSummary(History(listOf(latest)), now)
+
+        assertEquals(at(dayOfWeekIso = 1, hour = 16, minute = 50), summary.nextSampleAt)
     }
 
     @Test

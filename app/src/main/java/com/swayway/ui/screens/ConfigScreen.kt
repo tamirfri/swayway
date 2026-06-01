@@ -179,7 +179,7 @@ fun ConfigScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Set the places SwayWay watches and the threshold that should trigger an alert.",
+            text = "Set the places SwayWay watches and each direction's commute target.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -269,15 +269,29 @@ fun ConfigScreen(
 
         SettingHeader(
             icon = Icons.Rounded.Timer,
-            label = stringResource(R.string.commute_duration_target_slider_label, draftConfig.alertThresholdMinutes),
+            label = stringResource(R.string.commute_duration_targets_label),
             infoTitle = stringResource(R.string.commute_duration_target_info_title),
             infoBody = stringResource(R.string.commute_duration_target_info_body),
         )
-        Slider(
-            value = draftConfig.alertThresholdMinutes.toFloat(),
-            onValueChange = { draftConfig = draftConfig.copy(alertThresholdMinutes = it.toInt()) },
-            valueRange = 1f..40f,
-            steps = 39,
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        DirectionDurationTargetSlider(
+            title = "Home → Work",
+            targetMinutes = draftConfig.homeToWorkDurationTargetMinutes,
+            onTargetMinutesChanged = {
+                draftConfig = draftConfig.copy(homeToWorkDurationTargetMinutes = it)
+            },
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        DirectionDurationTargetSlider(
+            title = "Work → Home",
+            targetMinutes = draftConfig.workToHomeDurationTargetMinutes,
+            onTargetMinutesChanged = {
+                draftConfig = draftConfig.copy(workToHomeDurationTargetMinutes = it)
+            },
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -323,6 +337,25 @@ private fun SaveSettingsButton(
             Text(if (hasUnsavedChanges) "Save settings" else "Settings saved")
         }
     }
+}
+
+@Composable
+private fun DirectionDurationTargetSlider(
+    title: String,
+    targetMinutes: Int,
+    onTargetMinutesChanged: (Int) -> Unit,
+) {
+    Text(
+        text = "$title target: $targetMinutes min",
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Slider(
+        value = targetMinutes.toFloat(),
+        onValueChange = { onTargetMinutesChanged(it.roundToInt()) },
+        valueRange = 1f..40f,
+        steps = 38,
+    )
 }
 
 @Composable
@@ -1100,7 +1133,7 @@ private fun TimePill(
     var showPicker by remember { mutableStateOf(false) }
 
     OutlinedButton(onClick = { showPicker = true }) {
-        // Locale.ROOT pins Western digits even on Arabic/Persian/Hindi devices.
+        // Locale.ROOT keeps Western digits even on Arabic/Persian/Hindi devices.
         Text("$label  ${String.format(Locale.ROOT, "%02d:%02d", hour, minute)}")
     }
 
@@ -1346,7 +1379,7 @@ private fun LocationMapPreview(
                         ?.let(MapPreviewImage::Loaded)
                         ?: MapPreviewImage.Unavailable
                 }
-            // Only cache successes — caching Unavailable would pin a transient
+            // Only cache successes — caching Unavailable would preserve a transient
             // tile-fetch failure for the lifetime of the process.
             if (rendered is MapPreviewImage.Loaded) {
                 MapPreviewCache.put(location, rendered)

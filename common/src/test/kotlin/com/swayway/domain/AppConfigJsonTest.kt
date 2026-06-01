@@ -21,7 +21,8 @@ class AppConfigJsonTest {
                 checkIntervalMinutes = 15,
                 isMonitoringEnabled = true,
                 telegramChatId = "89317086",
-                alertThresholdMinutes = 25,
+                homeToWorkDurationTargetMinutes = 25,
+                workToHomeDurationTargetMinutes = 35,
                 homeToWorkWeekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
                 workToHomeWeekdays = setOf(DayOfWeek.THURSDAY),
             )
@@ -62,7 +63,7 @@ class AppConfigJsonTest {
 
     @Test
     fun unknownKeysFromOlderSchemaAreIgnored() {
-        // The exact shape of a v1 (cooldown era) blob written by the previous
+        // The exact shape of a v1 (single-target/cooldown era) blob written by the previous
         // app version. Without ignoreUnknownKeys=true this throws and the
         // user loses every populated field on first launch of the new build.
         val v1Json =
@@ -93,6 +94,23 @@ class AppConfigJsonTest {
         assertEquals(AppConfig().activationRadiusMeters, decoded.activationRadiusMeters)
         assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)
         assertEquals(AppConfig().workToHomeWeekdays, decoded.workToHomeWeekdays)
+        assertEquals(30, decoded.homeToWorkDurationTargetMinutes)
+        assertEquals(30, decoded.workToHomeDurationTargetMinutes)
+    }
+
+    @Test
+    fun legacySingleTargetSeedsBothDirectionTargets() {
+        val decoded =
+            AppConfigJson.decode(
+                """
+                {
+                  "alertThresholdMinutes": 25
+                }
+                """.trimIndent(),
+            )
+
+        assertEquals(25, decoded.homeToWorkDurationTargetMinutes)
+        assertEquals(25, decoded.workToHomeDurationTargetMinutes)
     }
 
     @Test
@@ -108,7 +126,8 @@ class AppConfigJsonTest {
 
         val decoded = AppConfigJson.decode(v0Json)
         assertEquals(Location(1.0, 2.0, "X"), decoded.homeLocation)
-        assertEquals(AppConfig().alertThresholdMinutes, decoded.alertThresholdMinutes)
+        assertEquals(AppConfig().homeToWorkDurationTargetMinutes, decoded.homeToWorkDurationTargetMinutes)
+        assertEquals(AppConfig().workToHomeDurationTargetMinutes, decoded.workToHomeDurationTargetMinutes)
         assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)
         assertEquals(AppConfig().workToHomeWeekdays, decoded.workToHomeWeekdays)
     }
@@ -127,6 +146,22 @@ class AppConfigJsonTest {
         assertTrue("watchWeekdays" !in keys)
         assertTrue("homeToWorkWeekdays" in keys)
         assertTrue("workToHomeWeekdays" in keys)
+    }
+
+    @Test
+    fun encodeWritesCurrentDirectionTargetSchema() {
+        val encoded =
+            AppConfigJson.encode(
+                AppConfig(
+                    homeToWorkDurationTargetMinutes = 25,
+                    workToHomeDurationTargetMinutes = 35,
+                ),
+            )
+        val keys = Json.parseToJsonElement(encoded).jsonObject.keys
+
+        assertTrue("alertThresholdMinutes" !in keys)
+        assertTrue("homeToWorkDurationTargetMinutes" in keys)
+        assertTrue("workToHomeDurationTargetMinutes" in keys)
     }
 
     @ParameterizedTest

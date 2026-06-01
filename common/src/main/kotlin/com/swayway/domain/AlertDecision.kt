@@ -13,14 +13,11 @@ import java.util.Locale
  * worthiness. The previous cooldown-based suppression (skip messages we've
  * already sent recently) was replaced with always-send + loud-once-per-window
  * — the chat record is always complete, the phone only buzzes for first
- * threshold-crossings.
+ * target crossings.
  *
  * - [Skip] — nothing to send (no chat configured, or no duration to log).
  * - [Log] — a message to dispatch to Telegram.
  *   - [Log.loud] drives `disable_notification` (loud=true → notification=on).
- *   - [Log.pinAfterSend] is `true` for every below-threshold ✅ message, so
- *     the pin always reflects the latest ready commute even when repeats are
- *     sent silently.
  */
 sealed interface AlertDecision {
     data object Skip : AlertDecision
@@ -29,7 +26,6 @@ sealed interface AlertDecision {
         val chatId: String,
         val text: String,
         val loud: Boolean,
-        val pinAfterSend: Boolean,
     ) : AlertDecision
 }
 
@@ -54,10 +50,11 @@ fun AppConfig.alertDecision(
     val chatId = telegramChatId
     if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.Skip
 
-    val thresholdSeconds = alertThresholdMinutes * 60
-    val belowThreshold = durationSeconds <= thresholdSeconds
+    val targetMinutes = durationTargetMinutesFor(direction)
+    val targetSeconds = targetMinutes * 60
+    val belowTarget = durationSeconds <= targetSeconds
     val firstLoudOfWindow =
-        belowThreshold && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
+        belowTarget && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
 
     return AlertDecision.Log(
         chatId = chatId,
@@ -65,12 +62,11 @@ fun AppConfig.alertDecision(
             formatLogLine(
                 direction = direction,
                 durationSeconds = durationSeconds,
-                thresholdMinutes = alertThresholdMinutes,
-                belowThreshold = belowThreshold,
+                targetMinutes = targetMinutes,
+                belowTarget = belowTarget,
                 now = now,
             ),
         loud = firstLoudOfWindow,
-        pinAfterSend = belowThreshold,
     )
 }
 
@@ -91,30 +87,29 @@ fun AppConfig.errorLog(
         chatId = chatId,
         text = "$arrow ❌ $cause  ${formatHHmm(now)}",
         loud = false,
-        pinAfterSend = false,
     )
 }
 
 private fun formatLogLine(
     direction: Direction,
     durationSeconds: Int,
-    thresholdMinutes: Int,
-    belowThreshold: Boolean,
+    targetMinutes: Int,
+    belowTarget: Boolean,
     now: ZonedDateTime,
 ): String {
     val arrow = direction.compactRouteEmojiLabel()
-    val status = if (belowThreshold) "✅" else "⚠️"
-    return "$arrow ${durationSeconds.formatSampleDuration()} (threshold $thresholdMinutes) $status ${formatHHmm(now)}"
+    val status = if (belowTarget) "✅" else "⚠️"
+    return "$arrow ${durationSeconds.formatSampleDuration()} (target $targetMinutes) $status ${formatHHmm(now)}"
 }
 
-// Locale.ROOT pins Western digits even on Arabic/Persian/Hindi devices, so
+// Locale.ROOT keeps Western digits even on Arabic/Persian/Hindi devices, so
 // downstream tools that grep/regex log lines for HH:MM keep working.
 private fun formatHHmm(now: ZonedDateTime): String = String.format(Locale.ROOT, "%02d:%02d", now.hour, now.minute)
 
 /**
  * True iff [lastLoudAtEpochMillis] is on or after today's active window's
  * start instant. Used to fire only one *loud* message per direction per
- * window-day; subsequent below-threshold samples downgrade to silent logs.
+ * window-day; subsequent below-target samples downgrade to silent logs.
  *
  * If no window applies right now (off-day or off-hours), we conservatively
  * treat any prior loud message as already-counted — the worker shouldn't be

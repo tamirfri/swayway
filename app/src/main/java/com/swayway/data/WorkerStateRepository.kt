@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 private val Context.workerStateDataStore by preferencesDataStore(name = "worker_state")
 
 /**
- * Persistence for worker-only bookkeeping (loud-message tracking, pin id).
+ * Persistence for worker-only loud-message tracking.
  * Lives in its own DataStore file so writes from CommuteWorker don't churn
  * the AppConfig flow that ConfigScreen's draft state observes — the draft
  * would otherwise reset on every loud-alert tick and silently discard any

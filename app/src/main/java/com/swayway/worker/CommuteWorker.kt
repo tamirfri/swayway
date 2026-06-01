@@ -26,6 +26,7 @@ import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.activeDirection
 import com.swayway.domain.alertDecision
+import com.swayway.domain.durationTargetMinutesFor
 import com.swayway.domain.errorLog
 import com.swayway.domain.haversineDistanceMeters
 import com.swayway.domain.isWithinRadius
@@ -152,7 +153,11 @@ class CommuteWorker(
 
         // Reschedule via AdaptiveSampler so a transient outage doesn't kill
         // the chain. The sampler returns maxDelay when duration is null.
-        scheduleNextCheck(config = config, duration = duration, threshold = config.alertThresholdMinutes.minutes)
+        scheduleNextCheck(
+            config = config,
+            duration = duration,
+            threshold = config.durationTargetMinutesFor(direction).minutes,
+        )
         return Result.success()
     }
 
@@ -228,9 +233,7 @@ class CommuteWorker(
     /**
      * Dispatch one [AlertDecision] to Telegram. The Telegram chat is the
      * user's log stream: every check produces a message, loud or silent.
-     * Below-threshold ✅ messages additionally replace the pinned message so
-     * the chat's pin always reflects the latest ready commute. Repeated ✅
-     * logs remain silent after the first loud one in a window.
+     * Repeated ✅ logs remain silent after the first loud one in a window.
      *
      * Errors talking to Telegram are logged but never thrown — the worker
      * has already done its primary job (Routes call + Room write); failing
@@ -267,48 +270,10 @@ class CommuteWorker(
             return
         }
 
-        if (!decision.pinAfterSend) return
-
-        val newPinnedId = messageResult.message_id
-
-        try {
-            val unpinResponse =
-                telegramApi.unpinAllChatMessages(
-                    url = telegramMethodUrl(telegramToken, "unpinAllChatMessages"),
-                    chatId = decision.chatId,
-                )
-            if (!unpinResponse.ok || unpinResponse.result != true) {
-                Log.w(TAG, "Telegram unpinAllChatMessages returned not-ok: ${unpinResponse.description}")
+        if (decision.loud) {
+            workerStateRepository.update { current ->
+                current.copy(lastLoudAtEpochMillis = nowEpochMillis)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to clear pinned messages before pinning $newPinnedId", e)
-        }
-
-        val pinResponse =
-            try {
-                telegramApi.pinChatMessage(
-                    url = telegramMethodUrl(telegramToken, "pinChatMessage"),
-                    chatId = decision.chatId,
-                    messageId = newPinnedId,
-                    disableNotification = true,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to pin message $newPinnedId", e)
-                return
-            }
-        if (!pinResponse.ok || pinResponse.result != true) {
-            Log.w(TAG, "Telegram pinChatMessage returned not-ok: ${pinResponse.description}")
-            return
-        }
-
-        workerStateRepository.update { current ->
-            current.copy(
-                lastLoudAtEpochMillis = if (decision.loud) nowEpochMillis else current.lastLoudAtEpochMillis,
-            )
         }
     }
 

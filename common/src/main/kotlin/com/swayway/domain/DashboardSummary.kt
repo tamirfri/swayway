@@ -152,7 +152,7 @@ private fun AppConfig.upperDelayMinutes(): Int = checkIntervalMinutes.coerceAtLe
 private fun AppConfig.nextSampleDelay(sample: RouteSample): kotlin.time.Duration =
     AdaptiveSampler(maxDelay = upperDelayMinutes().minutes).calculateNextDelay(
         routeDuration = sample.durationSeconds.seconds,
-        threshold = alertThresholdMinutes.minutes,
+        threshold = durationTargetMinutesFor(sample.direction).minutes,
     )
 
 private fun AppConfig.nextSampleAt(

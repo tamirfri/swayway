@@ -54,7 +54,7 @@ There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-open
 
 1. **`MainActivity`** instantiates `ConfigRepository` + `SecretRepository` + `RouteHistoryRepository` directly and passes them into `AppViewModel` — no DI framework. See [MainActivity.kt](app/src/main/java/com/swayway/MainActivity.kt).
 2. **State-driven nav 3**: `rememberNavBackStack(Route.Dashboard)` drives a `NavDisplay` inside a `NavigationSuiteScaffold`. Routes are a sealed interface in [Routes.kt](app/src/main/java/com/swayway/ui/navigation/Routes.kt); navigation is `backStack.clear(); backStack.add(...)` (see [NavHost.kt](app/src/main/java/com/swayway/ui/navigation/NavHost.kt)).
-3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes a `RouteSample` to Room, optionally sends a Telegram alert (then pins it silently to suppress the second notification), and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
+3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes a `RouteSample` to Room, optionally sends a Telegram alert/log, and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
 4. **Adaptive sampling formula** (see [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
    ```
    delay = routeDuration <= threshold ? maxCheckDelay : clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
@@ -80,7 +80,7 @@ Never check secrets, `local.properties`, or generated JSONL exports into git.
 
 ## Sources of truth
 
-1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time, threshold, adaptive min/max delay, cooldown, alert channels), last alert state, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with per-direction weekday and time-window fields; per-direction thresholds, adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
+1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time, duration target, adaptive min/max delay, cooldown, alert channels), last alert state, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with per-direction weekdays, time windows, and duration targets; per-direction adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
 2. **Android Keystore-backed encrypted storage** — Google Routes API key, Telegram bot token, any other user-provided secret.
 3. **Android geofence state** — Gates whether the app checks a rule. Local fact only; never sent to a SwayWay backend (none exists).
 4. **Google Routes response** — A live route fact for one request. Not workflow state.
@@ -89,16 +89,16 @@ Never check secrets, `local.properties`, or generated JSONL exports into git.
 
 ## Glossary
 
-- **Adaptive sampling** — Worker scheduling policy where the next check delay is a function of how far current route duration is from the alert threshold. Formula above.
+- **Adaptive sampling** — Worker scheduling policy where the next check delay is a function of how far current route duration is from that direction's commute target. Formula above.
 - **Alert decision** — App-owned result: notify, suppress duplicate, or no-op.
 - **BYOK** — Bring your own key. User provides their own Google Routes API key and Telegram bot token.
-- **Commute rule** — Runtime-configured policy for one direction: weekdays, time window, threshold, adaptive bounds, cooldown, origin gate, alert channels. A rule with no weekdays is effectively disabled.
+- **Commute rule** — Runtime-configured policy for one direction: weekdays, time window, duration target, adaptive bounds, cooldown, origin gate, alert channels. A rule with no weekdays is effectively disabled.
 - **Direction** — `home_to_work` or `work_to_home`.
 - **Origin geofence** — Android-tracked geofence around the configured origin place (`home` or `work`) for the active commute rule.
 - **Place** — Configured user place: `home` or `work`.
 - **Route research record** — Local-only record of one Google Routes call; includes request metadata, optional raw response/error body, parsed duration, alert decision, sampling decision. **Never** includes API keys or bot tokens.
 - **Route research export** — User-triggered export of locally captured records (`.jsonl`).
-- **Silent Telegram route log** — Compact `sendMessage(disable_notification = true)` after a route sample. Includes record ID, direction, duration, threshold, distance, next delay, alert decision, error summary. Excludes raw Routes JSON, full coordinates, API keys, bot tokens, chat IDs.
+- **Silent Telegram route log** — Compact `sendMessage(disable_notification = true)` after a route sample. Includes record ID, direction, duration, target, distance, next delay, alert decision, error summary. Excludes raw Routes JSON, full coordinates, API keys, bot tokens, chat IDs.
 - **Watch window** — Local day/time interval where a rule's weekday and time-of-day match. No weekdays → no watch window.
 
 ## External API contracts
@@ -121,14 +121,12 @@ There is no SwayWay public API.
 - `getMe` — validate the user-provided bot token (also: bot username for the start link).
 - `getUpdates` — only during setup, to discover the private chat ID after the user sends `/start`.
 - `sendMessage` — commute alerts (non-silent) and silent route logs (`disable_notification = true`).
-- After a real (non-silent) commute alert is sent, call `pinChatMessage` with the returned `message_id` and `disable_notification = true` to avoid a second pin service ping.
-- Format alert text inside SwayWay. User config controls channels and thresholds, not arbitrary message templates.
+- Format alert text inside SwayWay. User config controls channels and duration targets, not arbitrary message templates.
 - Redact bot tokens from logs and errors.
 - v1 supports private Telegram chat only. Groups, channels, topics, and business connection messages are out of scope.
 - Failure handling:
   - Telegram delivery fails → disable Telegram alerts locally, keep native notifications working.
   - Silent route logs fail → keep route checks and real notifications working.
-  - Pinning a real alert fails → keep the delivered alert, record the pin failure locally.
 
 ## External app handoffs
 
@@ -154,9 +152,9 @@ Future external handoffs (the brief mentions Maps/Waze for the alert-firing path
 5. Call Google Routes for the current rule.
 6. Capture a route research record for every sample. Include raw response/error body only if raw capture is enabled.
 7. Send a silent Telegram route log if enabled and Telegram setup is complete.
-8. Decide locally whether route duration first crossed `<= threshold`.
+8. Decide locally whether route duration first crossed `<=` the active direction's target.
 9. Fire native notification and/or Telegram based on configured channels.
-10. Send real Telegram alerts as non-silent and pin them.
+10. Send real Telegram alerts as non-silent.
 11. Suppress repeats until the next watch window unless the user resets the rule.
 12. Schedule the next check using adaptive sampling.
 
@@ -172,7 +170,7 @@ Defaults are first-run seed data only:
 
 The two directions are independent. Configuring weekdays on one direction only, the other only, both, or neither is supported. Clearing all weekdays for a direction disables it.
 
-Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, per-direction threshold, per-direction adaptive min/max delay, notification cooldown, alert channels (native / Telegram / both), raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID.
+Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, per-direction duration target, per-direction adaptive min/max delay, notification cooldown, alert channels (native / Telegram / both), raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID.
 
 ## Route research capture and export
 
@@ -201,7 +199,7 @@ History is for user inspection only; it must not drive alert decisions.
 ## Telegram message classes
 
 - **Silent route logs** — sent after each route sample when enabled, with `disable_notification = true`. Failure is non-fatal and must not disable native notifications.
-- **Real commute alerts** — sent only when the app decides the commute crossed the threshold, with `disable_notification = false` (or omitted). After the message is sent, call `pinChatMessage(disable_notification = true)` for that message ID. Pinning failure is non-fatal; the alert remains delivered. Native Android route-ready notifications remain non-silent.
+- **Real commute alerts** — sent only when the app decides the commute crossed the active direction's target, with `disable_notification = false` (or omitted). Native Android route-ready notifications remain non-silent.
 
 ## Notifications and navigation
 
@@ -227,13 +225,13 @@ Behaviors that belong in `common/` tests:
 
 - Weekday matching, local time windows, direction selection.
 - No-op when a direction's weekdays are empty; direction independence in all four combinations.
-- Geofence-origin gating, threshold crossing, cooldown reset, alert-channel decisions.
+- Geofence-origin gating, target crossing, cooldown reset, alert-channel decisions.
 - Adaptive next-check delay clamping and fractional-minute delays.
 - Google Routes request validation and response parsing.
 - Route research record creation; JSONL line shape.
 - Route history grouping by local day, direction, and watch window.
 - Route history fastest/slowest derivation, tie handling, exclusion of failed samples.
-- Telegram setup response parsing; silent log, non-silent alert, and pin request formatting.
+- Telegram setup response parsing; silent log and non-silent alert formatting.
 - Secret redaction helpers; export validation.
 
 Behaviors that belong in Android instrumented tests:
@@ -244,7 +242,7 @@ Behaviors that belong in Android instrumented tests:
 - Route research file persistence; export through Sharesheet.
 - History screen day grouping and fastest/slowest highlighting.
 - Telegram setup flow UI; private chat selection.
-- Silent log and pin failure handling; Routes/Telegram failure handling.
+- Silent log handling; Routes/Telegram failure handling.
 
 Credential-gated integration tests in `common/` (run only with explicit env opt-in):
 
@@ -260,7 +258,7 @@ Network and credential tests must stay guarded behind explicit environment varia
 `adb install` to the user's actual phone is fine for handing them a build to try. **Do not** run anything on that phone that exercises real production state for verification:
 
 - Don't trigger `CommuteWorker` against the user's real Google Routes API key — every check burns billable quota; a verification loop can drain it fast.
-- Don't drive the Telegram setup flow end-to-end on the user's real bot token — every test alert sends a real Telegram message to the user's real chat, including pinning.
+- Don't drive the Telegram setup flow end-to-end on the user's real bot token — every test alert sends a real Telegram message to the user's real chat.
 - Don't exercise Geofencing or background-location flows on the user's phone for verification — those mutate Android system state that's hard to roll back, and the worker chain can run unobserved after the verification loop ends.
 - Don't run instrumented tests against the user's phone — they share the real DataStore + SharedPreferences + Keystore + Room database. A test wipe will erase the user's saved settings and bot config.
 
@@ -337,7 +335,7 @@ Use these values as tie-breakers when generating or changing SwayWay code, in pr
 
 These are recorded as design intent so future work doesn't reinvent them. Don't speculatively implement; pick them up when the trigger lands.
 
-- **Sealed `ConfigChange` events routed through `ConfigRepository.apply(change)`.** When the brief's full per-direction commute rules land (thresholds, adaptive bounds, cooldowns, alert channels, and any richer rule fields on top of today's per-direction weekdays and time windows), replace scattered `viewModel.updateConfig(config.copy(...))` with a sealed `ConfigChange` (e.g. `ConfigureWeekdays(direction, days)`, `SetThreshold(direction, minutes)`, `SetAdaptiveBounds(direction, min, max)`) routed through one applier. Mirrors the `PipelineTransition` + `apply()` pattern from yehudav1: each variant declares its required fields non-nullable, dispatch is a single `when`, and the rule-evaluation logic in `:common` becomes JVM-testable without DataStore. Premature today (flat `AppConfig` and few call sites); load-bearing once full per-direction rules exist.
+- **Sealed `ConfigChange` events routed through `ConfigRepository.apply(change)`.** When the brief's fuller per-direction commute rules land (adaptive bounds, cooldowns, alert channels, and any richer rule fields on top of today's per-direction weekdays, time windows, and duration targets), replace scattered `viewModel.updateConfig(config.copy(...))` with a sealed `ConfigChange` (e.g. `ConfigureWeekdays(direction, days)`, `SetDurationTarget(direction, minutes)`, `SetAdaptiveBounds(direction, min, max)`) routed through one applier. Mirrors the `PipelineTransition` + `apply()` pattern from yehudav1: each variant declares its required fields non-nullable, dispatch is a single `when`, and the rule-evaluation logic in `:common` becomes JVM-testable without DataStore. Premature today (flat `AppConfig` and few call sites); load-bearing once full per-direction rules exist.
 - **`fun interface` seams for Android-final types.** Wrap `SecretRepository` and `ConfigRepository`'s platform calls (Keystore, SharedPreferences, DataStore) behind small `fun interface SecretStore` / `fun interface ConfigStore` so `:common` can hold pure `RuleEvaluator` / `AlertDecider` services that are JVM-unit-testable. Bundle with the per-direction rules work above.
 
 ## References

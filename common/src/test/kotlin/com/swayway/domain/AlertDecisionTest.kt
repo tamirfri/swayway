@@ -20,7 +20,8 @@ class AlertDecisionTest {
     private val readyConfig =
         AppConfig(
             telegramChatId = "12345",
-            alertThresholdMinutes = 30,
+            homeToWorkDurationTargetMinutes = 30,
+            workToHomeDurationTargetMinutes = 45,
             // homeToWorkWindow = 08:00..11:00 by default; workToHomeWindow = 16:00..20:00
         )
 
@@ -47,19 +48,18 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun belowThresholdFirstTimeIsLoudAndPins() {
+    fun belowTargetFirstTimeIsLoud() {
         val decision =
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
-                durationSeconds = 25 * 60, // 25 min ≤ 30 threshold
+                durationSeconds = 25 * 60, // 25 min <= 30 target
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(decision.loud)
-        assertTrue(decision.pinAfterSend)
         assertEquals("12345", decision.chatId)
         assertTrue(decision.text.contains("25.0m"))
-        assertTrue(decision.text.contains("threshold 30"))
+        assertTrue(decision.text.contains("target 30"))
         assertTrue(decision.text.contains("✅"))
         assertTrue(decision.text.contains(Direction.HomeToWork.compactRouteEmojiLabel()))
     }
@@ -78,7 +78,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun belowThresholdRepeatInSameWindowIsSilentAndPins() {
+    fun belowTargetRepeatInSameWindowIsSilent() {
         // Loud alert was 5 minutes ago — same window-day → downgrade to silent.
         val priorLoudInstant = configuredAt.minusMinutes(5).toInstant().toEpochMilli()
         val state = WorkerState(lastLoudAtEpochMillis = priorLoudInstant)
@@ -91,12 +91,11 @@ class AlertDecisionTest {
                 workerState = state,
             )
         assertIs<AlertDecision.Log>(decision)
-        assertTrue(!decision.loud, "expected silent on repeat below-threshold; got loud")
-        assertTrue(decision.pinAfterSend)
+        assertTrue(!decision.loud, "expected silent on repeat below-target; got loud")
     }
 
     @Test
-    fun belowThresholdNextDayIsLoudAgain() {
+    fun belowTargetNextDayIsLoudAgain() {
         // Loud alert was yesterday — today's window-start has rolled past it.
         val yesterday = configuredAt.minusDays(1).toInstant().toEpochMilli()
         val state = WorkerState(lastLoudAtEpochMillis = yesterday)
@@ -110,47 +109,58 @@ class AlertDecisionTest {
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(decision.loud)
-        assertTrue(decision.pinAfterSend)
     }
 
     @Test
-    fun aboveThresholdLogsSilentlyAndDoesNotPin() {
+    fun aboveTargetLogsSilently() {
         val decision =
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
-                durationSeconds = 35 * 60, // 35 min > 30 threshold
+                durationSeconds = 35 * 60, // 35 min > 30 target
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(!decision.loud)
-        assertTrue(!decision.pinAfterSend)
         assertTrue(decision.text.contains("⚠️"))
     }
 
-    @ParameterizedTest(name = "[{index}] {0}min duration {1}thresh -> below={2}")
+    @Test
+    fun workToHomeUsesItsOwnTarget() {
+        val decision =
+            readyConfig.alertDecision(
+                direction = Direction.WorkToHome,
+                durationSeconds = 40 * 60,
+                now = LocalDateTime.of(2026, 1, 5, 17, 30).atZone(zone),
+            )
+        assertIs<AlertDecision.Log>(decision)
+        assertTrue(decision.loud)
+        assertTrue(decision.text.contains("target 45"))
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}min duration {1}target -> below={2}")
     @CsvSource(
-        // duration | threshold | belowThreshold (=loud-eligible)
+        // duration | target | belowTarget (=loud-eligible)
         "29, 30, true",
-        "30, 30, true", // boundary: == threshold counts as below
+        "30, 30, true", // boundary: == target counts as below
         "31, 30, false",
         "1, 30, true",
         "30, 1, false",
     )
-    fun thresholdBoundaryIsInclusive(
+    fun targetBoundaryIsInclusive(
         durationMinutes: Int,
-        thresholdMinutes: Int,
+        targetMinutes: Int,
         expectedBelow: Boolean,
     ) {
         val decision =
             readyConfig
-                .copy(alertThresholdMinutes = thresholdMinutes)
+                .copy(homeToWorkDurationTargetMinutes = targetMinutes)
                 .alertDecision(
                     direction = Direction.HomeToWork,
                     durationSeconds = durationMinutes * 60,
                     now = configuredAt,
                 )
         assertIs<AlertDecision.Log>(decision)
-        assertEquals(expectedBelow, decision.loud, "loud should follow belowThreshold for first-of-window")
+        assertEquals(expectedBelow, decision.loud, "loud should follow below-target for first-of-window")
     }
 
     @ParameterizedTest
@@ -171,7 +181,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun errorLogIsSilentAndDoesNotPin() {
+    fun errorLogIsSilent() {
         val decision =
             readyConfig.errorLog(
                 direction = Direction.HomeToWork,
@@ -180,7 +190,6 @@ class AlertDecisionTest {
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(!decision.loud)
-        assertTrue(!decision.pinAfterSend)
         assertTrue(decision.text.contains("❌"))
         assertTrue(decision.text.contains("Routes API timeout"))
     }
@@ -210,14 +219,14 @@ class AlertDecisionTest {
 
     @Test
     fun timestampAlwaysUsesWesternDigitsRegardlessOfDefaultLocale() {
-        // Pinning Locale.ROOT in formatHHmm means downstream tools that
+        // Locale.ROOT in formatHHmm means downstream tools that
         // grep/parse log lines for HH:MM keep working even on phones set to
         // Arabic / Persian / Hindi locales. Briefly switch the JVM default
         // locale to Arabic so we'd see Eastern Arabic digits if we'd
         // forgotten the explicit Locale.
         val previous = Locale.getDefault()
         try {
-            Locale.setDefault(Locale("ar", "SA"))
+            Locale.setDefault(Locale.forLanguageTag("ar-SA"))
             val decision =
                 readyConfig.alertDecision(
                     direction = Direction.HomeToWork,

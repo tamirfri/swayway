@@ -2,7 +2,6 @@ package com.swayway.api.telegram
 
 import retrofit2.http.Body
 import retrofit2.http.POST
-import retrofit2.http.Query
 import retrofit2.http.Url
 
 interface TelegramApi {
@@ -26,25 +25,6 @@ interface TelegramApi {
         @Url url: String,
         @Body request: SendMessageRequest,
     ): TelegramResponse<Message>
-
-    @POST
-    suspend fun pinChatMessage(
-        @Url url: String,
-        @Query("chat_id") chatId: String,
-        @Query("message_id") messageId: Long,
-        @Query("disable_notification") disableNotification: Boolean = false,
-    ): TelegramResponse<Boolean>
-
-    /**
-     * Clear existing pins before pinning the latest ✅ route-ready log.
-     * Private chats support this without additional rights; groups/channels
-     * require the usual Telegram pin permissions.
-     */
-    @POST
-    suspend fun unpinAllChatMessages(
-        @Url url: String,
-        @Query("chat_id") chatId: String,
-    ): TelegramResponse<Boolean>
 }
 
 fun telegramMethodUrl(

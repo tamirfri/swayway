@@ -342,7 +342,7 @@ private fun DurationChartCanvas(
     val gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)
     val lineColor = MaterialTheme.colorScheme.primary
     val pointColor = MaterialTheme.colorScheme.onSurface
-    val fastestColor = MaterialTheme.colorScheme.primary
+    val fastestColor = fastestRouteColor
     val slowestColor = MaterialTheme.colorScheme.error
     val tiedColor = MaterialTheme.colorScheme.tertiary
 
@@ -531,7 +531,6 @@ fun SampleItem(
     isSelected: Boolean = false,
     onSelectedChange: (Boolean) -> Unit = {},
 ) {
-    val isDelayed = sample.delaySeconds > 300 // More than 5 mins
     val canSelect = sample.id > 0
     val toggleModifier =
         if (canSelect) {
@@ -589,7 +588,7 @@ fun SampleItem(
                 style = MaterialTheme.typography.bodyMedium,
                 color =
                     when {
-                        isFastest && !isSlowest -> MaterialTheme.colorScheme.primary
+                        isFastest && !isSlowest -> fastestRouteColor
                         isSlowest && !isFastest -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.onSurface
                     },
@@ -614,8 +613,8 @@ fun SampleItem(
                 if (isFastest) {
                     HistoryLabel(
                         text = "FAST",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = fastestRouteContainerColor,
+                        contentColor = fastestRouteContentColor,
                     )
                 }
                 if (isSlowest) {
@@ -623,13 +622,6 @@ fun SampleItem(
                         text = "SLOW",
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-                if (isDelayed) {
-                    HistoryLabel(
-                        text = "DELAY",
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
                     )
                 }
                 if (sample.triggerSource == TriggerSource.Test) {
@@ -664,6 +656,10 @@ private fun HistoryLabel(
 }
 
 private fun String.plural(count: Int): String = if (count == 1) this else "${this}s"
+
+private val fastestRouteColor = Color(0xFF2E7D32)
+private val fastestRouteContainerColor = Color(0xFFC8E6C9)
+private val fastestRouteContentColor = Color(0xFF1B5E20)
 
 private fun RouteSample.selectionKey(): Any =
     id.takeIf { it > 0 }
