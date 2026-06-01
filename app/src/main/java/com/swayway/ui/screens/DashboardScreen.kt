@@ -384,6 +384,23 @@ private fun CurrentIntervalSamples(
             modifier = Modifier.weight(1f),
         )
     }
+    if (samples.count > 1) {
+        val timeFormat = remember(now.zone) { CLOCK_FORMAT.withZone(now.zone) }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Duration Trend",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        DurationChart(
+            samples = samples.samples,
+            timeFormat = timeFormat,
+            isFastest = samples::isFastest,
+            isSlowest = samples::isSlowest,
+            height = 96.dp,
+        )
+    }
 }
 
 @Composable

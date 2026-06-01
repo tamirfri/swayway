@@ -40,6 +40,7 @@ class DashboardSummaryTest {
         assertEquals(at(dayOfWeekIso = 1, hour = 8, minute = 0), interval.startAt)
         assertEquals(at(dayOfWeekIso = 1, hour = 11, minute = 0), interval.endAt)
         assertEquals(2, summary.samples.count)
+        assertEquals(listOf(slowest, fastest), summary.samples.samples)
         assertEquals(fastest, summary.samples.latest)
         assertEquals(fastest, summary.samples.fastest)
         assertEquals(slowest, summary.samples.slowest)

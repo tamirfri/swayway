@@ -37,7 +37,7 @@ internal fun durationChartModel(samples: List<RouteSample>): DurationChartModel?
                 DurationChartPoint(
                     sample = sample,
                     xFraction = fraction(sample.timestamp, minTimestamp, maxTimestamp),
-                    yFraction = fraction(sample.durationSeconds, minDuration, maxDuration),
+                    yFraction = fraction(sample.durationSeconds.toLong(), minDuration.toLong(), maxDuration.toLong()),
                 )
             },
     )
@@ -53,18 +53,5 @@ private fun fraction(
         0.5f
     } else {
         ((value - min).toDouble() / span).toFloat()
-    }
-}
-
-private fun fraction(
-    value: Int,
-    min: Int,
-    max: Int,
-): Float {
-    val span = max - min
-    return if (span <= 0) {
-        0.5f
-    } else {
-        (value - min).toFloat() / span
     }
 }

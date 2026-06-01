@@ -113,10 +113,15 @@ data class RouteHistoryInterval(
         slowestDurationSeconds?.let { slowest -> samples.filter { it.durationSeconds == slowest } }
             ?: emptyList()
 
-    fun isFastest(sample: RouteSample): Boolean = fastestDurationSeconds != null && sample.durationSeconds == fastestDurationSeconds
+    fun isFastest(sample: RouteSample): Boolean = sample.matchesDuration(fastestDurationSeconds)
 
-    fun isSlowest(sample: RouteSample): Boolean = slowestDurationSeconds != null && sample.durationSeconds == slowestDurationSeconds
+    fun isSlowest(sample: RouteSample): Boolean = sample.matchesDuration(slowestDurationSeconds)
 }
+
+// A sample is "fastest"/"slowest" when its duration ties the group's extreme
+// duration. Shared by [RouteHistoryInterval] and [DashboardSampleSummary] so the
+// highlight rule has one definition; a null target means the group is empty.
+fun RouteSample.matchesDuration(seconds: Int?): Boolean = seconds != null && durationSeconds == seconds
 
 private fun RouteSample.localDate(zoneId: ZoneId): LocalDate = Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate()
 

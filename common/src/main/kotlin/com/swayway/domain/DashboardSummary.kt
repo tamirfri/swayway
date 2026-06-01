@@ -27,11 +27,17 @@ sealed interface DashboardIntervalState {
 }
 
 data class DashboardSampleSummary(
-    val count: Int,
+    val samples: List<RouteSample>,
     val latest: RouteSample?,
     val fastest: RouteSample?,
     val slowest: RouteSample?,
-)
+) {
+    val count: Int get() = samples.size
+
+    fun isFastest(sample: RouteSample): Boolean = sample.matchesDuration(fastest?.durationSeconds)
+
+    fun isSlowest(sample: RouteSample): Boolean = sample.matchesDuration(slowest?.durationSeconds)
+}
 
 fun AppConfig.dashboardSummary(
     history: History,
@@ -98,7 +104,7 @@ private fun AppConfig.outsideInterval(now: ZonedDateTime): DashboardIntervalStat
 
 private fun List<RouteSample>.toSampleSummary(): DashboardSampleSummary =
     DashboardSampleSummary(
-        count = size,
+        samples = this,
         latest = maxByOrNull { it.timestamp },
         fastest = minByOrNull { it.durationSeconds },
         slowest = maxByOrNull { it.durationSeconds },
@@ -106,7 +112,7 @@ private fun List<RouteSample>.toSampleSummary(): DashboardSampleSummary =
 
 private fun emptySampleSummary(): DashboardSampleSummary =
     DashboardSampleSummary(
-        count = 0,
+        samples = emptyList(),
         latest = null,
         fastest = null,
         slowest = null,
