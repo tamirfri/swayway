@@ -86,9 +86,10 @@ data class AppConfig(
     val checkIntervalMinutes: Int = DEFAULT_CHECK_INTERVAL_MINUTES,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
-    // Direction-specific commute duration targets. Older persisted blobs used
+    // Compatibility-only fixed duration targets. Older persisted blobs used
     // one alertThresholdMinutes field; AppConfigJson migrates that value into
-    // both direction slots on read.
+    // both direction slots on read. Runtime alerting now uses forecast-based
+    // dynamic targets instead of these fields.
     val homeToWorkDurationTargetMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
     val workToHomeDurationTargetMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
     // Watch-window config (brief §7.1). Each direction owns its weekdays and
@@ -112,12 +113,6 @@ internal fun AppConfig.windowFor(direction: Direction): TimeWindow? =
         Direction.WorkToHome -> workToHomeWindow
     }
 
-fun AppConfig.durationTargetMinutesFor(direction: Direction): Int =
-    when (direction) {
-        Direction.HomeToWork -> homeToWorkDurationTargetMinutes
-        Direction.WorkToHome -> workToHomeDurationTargetMinutes
-    }
-
 /**
  * Worker-owned bookkeeping persisted in its own DataStore. Split off from
  * [AppConfig] so the worker writing `lastLoudAtEpochMillis` after every
@@ -129,8 +124,8 @@ fun AppConfig.durationTargetMinutesFor(direction: Direction): Int =
 data class WorkerState(
     // Epoch millis of the most recent *loud* Telegram log message. Drives
     // the "loud once per window-day" rule — every check still sends a
-    // message, but only the first one that crosses the target each window
-    // is loud. Silent log messages don't update this.
+    // message, but only the first one that crosses the dynamic go-out target
+    // each window is loud. Silent log messages don't update this.
     val lastLoudAtEpochMillis: Long? = null,
 )
 

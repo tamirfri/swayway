@@ -57,6 +57,19 @@ class ApiModelTest {
     }
 
     @Test
+    fun routeRequestsSerializeFutureDepartureTimeWhenProvided() {
+        val request =
+            trafficAwareDrivingRoutesRequest(
+                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
+                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+                departureTime = "2026-06-07T06:45:00Z",
+            )
+        val encoded = retrofitJson.encodeToString(request)
+
+        assertTrue(encoded.contains(""""departureTime":"2026-06-07T06:45:00Z""""))
+    }
+
+    @Test
     fun parsesRoutesResponses() {
         val response =
             json.decodeFromString<RoutesResponse>(

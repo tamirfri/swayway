@@ -20,8 +20,6 @@ class AlertDecisionTest {
     private val readyConfig =
         AppConfig(
             telegramChatId = "12345",
-            homeToWorkDurationTargetMinutes = 30,
-            workToHomeDurationTargetMinutes = 45,
             // homeToWorkWindow = 08:00..11:00 by default; workToHomeWindow = 16:00..20:00
         )
 
@@ -31,6 +29,9 @@ class AlertDecisionTest {
             readyConfig.copy(telegramChatId = null).alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 600,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
         assertEquals(AlertDecision.Skip, decision)
@@ -42,24 +43,32 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = null,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
         assertEquals(AlertDecision.Skip, decision)
     }
 
     @Test
-    fun belowTargetFirstTimeIsLoud() {
+    fun belowDynamicTargetFirstTimeIsLoud() {
         val decision =
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
-                durationSeconds = 25 * 60, // 25 min <= 30 target
+                durationSeconds = 25 * 60,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
         assertTrue(decision.loud)
         assertEquals("12345", decision.chatId)
         assertTrue(decision.text.contains("25.0m"))
-        assertTrue(decision.text.contains("target 30"))
+        assertTrue(decision.text.contains("best 25.0m"))
+        assertTrue(decision.text.contains("go-out 30.0m"))
+        assertTrue(decision.text.contains("+5.0m"))
         assertTrue(decision.text.contains("✅"))
         assertTrue(decision.text.contains(Direction.HomeToWork.compactRouteEmojiLabel()))
     }
@@ -70,6 +79,9 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60 + 7,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
 
@@ -78,7 +90,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun belowTargetRepeatInSameWindowIsSilent() {
+    fun belowDynamicTargetRepeatInSameWindowIsSilent() {
         // Loud alert was 5 minutes ago — same window-day → downgrade to silent.
         val priorLoudInstant = configuredAt.minusMinutes(5).toInstant().toEpochMilli()
         val state = WorkerState(lastLoudAtEpochMillis = priorLoudInstant)
@@ -87,6 +99,9 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
                 workerState = state,
             )
@@ -95,7 +110,7 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun belowTargetNextDayIsLoudAgain() {
+    fun belowDynamicTargetNextDayIsLoudAgain() {
         // Loud alert was yesterday — today's window-start has rolled past it.
         val yesterday = configuredAt.minusDays(1).toInstant().toEpochMilli()
         val state = WorkerState(lastLoudAtEpochMillis = yesterday)
@@ -104,6 +119,9 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
                 workerState = state,
             )
@@ -112,11 +130,14 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun aboveTargetLogsSilently() {
+    fun aboveDynamicTargetLogsSilently() {
         val decision =
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
-                durationSeconds = 35 * 60, // 35 min > 30 target
+                durationSeconds = 35 * 60,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -125,42 +146,46 @@ class AlertDecisionTest {
     }
 
     @Test
-    fun workToHomeUsesItsOwnTarget() {
+    fun unavailableForecastLogsSilently() {
         val decision =
             readyConfig.alertDecision(
-                direction = Direction.WorkToHome,
-                durationSeconds = 40 * 60,
-                now = LocalDateTime.of(2026, 1, 5, 17, 30).atZone(zone),
+                direction = Direction.HomeToWork,
+                durationSeconds = 25 * 60,
+                dynamicTargetSeconds = null,
+                estimatedMinimumSeconds = null,
+                toleranceSeconds = null,
+                now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
-        assertTrue(decision.loud)
-        assertTrue(decision.text.contains("target 45"))
+        assertTrue(!decision.loud)
+        assertTrue(decision.text.contains("forecast unavailable"))
     }
 
-    @ParameterizedTest(name = "[{index}] {0}min duration {1}target -> below={2}")
+    @ParameterizedTest(name = "[{index}] {0}min duration {1}target -> loud={2}")
     @CsvSource(
-        // duration | target | belowTarget (=loud-eligible)
+        // duration | dynamicTarget | loud-eligible
         "29, 30, true",
-        "30, 30, true", // boundary: == target counts as below
+        "30, 30, true",
         "31, 30, false",
         "1, 30, true",
         "30, 1, false",
     )
-    fun targetBoundaryIsInclusive(
+    fun dynamicTargetBoundaryIsInclusive(
         durationMinutes: Int,
         targetMinutes: Int,
-        expectedBelow: Boolean,
+        expectedLoud: Boolean,
     ) {
         val decision =
-            readyConfig
-                .copy(homeToWorkDurationTargetMinutes = targetMinutes)
-                .alertDecision(
-                    direction = Direction.HomeToWork,
-                    durationSeconds = durationMinutes * 60,
-                    now = configuredAt,
-                )
+            readyConfig.alertDecision(
+                direction = Direction.HomeToWork,
+                durationSeconds = durationMinutes * 60,
+                dynamicTargetSeconds = targetMinutes * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
+                now = configuredAt,
+            )
         assertIs<AlertDecision.Log>(decision)
-        assertEquals(expectedBelow, decision.loud, "loud should follow below-target for first-of-window")
+        assertEquals(expectedLoud, decision.loud, "loud should follow dynamic target for first-of-window")
     }
 
     @ParameterizedTest
@@ -170,6 +195,9 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = direction,
                 durationSeconds = 25 * 60,
+                dynamicTargetSeconds = 30 * 60,
+                estimatedMinimumSeconds = 25 * 60,
+                toleranceSeconds = 5 * 60,
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -231,6 +259,9 @@ class AlertDecisionTest {
                 readyConfig.alertDecision(
                     direction = Direction.HomeToWork,
                     durationSeconds = 25 * 60,
+                    dynamicTargetSeconds = 30 * 60,
+                    estimatedMinimumSeconds = 25 * 60,
+                    toleranceSeconds = 5 * 60,
                     now = configuredAt,
                 )
             assertIs<AlertDecision.Log>(decision)

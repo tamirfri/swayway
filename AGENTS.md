@@ -6,7 +6,7 @@ Guidance for AI coding agents (Claude Code, OpenAI Codex, Cursor, etc.) and huma
 
 SwayWay is a **backendless BYOK** (Bring Your Own Key) Android commute watcher. The user supplies their own Google Routes API key and Telegram bot token; everything runs on-device. There is no SwayWay server, no server identity store, no Cloud Run function, no OpenAPI generation, no Hilt, no Firebase, no generated client.
 
-The Android app owns location, schedules, thresholds, route checks, alert decisions, local notifications, Telegram delivery, and all runtime configuration. BYOK removes backend cost and identity state but accepts that user-provided keys exist on the device.
+The Android app owns location, schedules, forecast target decisions, route checks, alert decisions, local notifications, Telegram delivery, and all runtime configuration. BYOK removes backend cost and identity state but accepts that user-provided keys exist on the device.
 
 ## Build, test, run
 
@@ -54,18 +54,27 @@ There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-open
 
 1. **`MainActivity`** instantiates `ConfigRepository` + `SecretRepository` + `RouteHistoryRepository` directly and passes them into `AppViewModel` — no DI framework. See [MainActivity.kt](app/src/main/java/com/swayway/MainActivity.kt).
 2. **State-driven nav 3**: `rememberNavBackStack(Route.Dashboard)` drives a `NavDisplay` inside a `NavigationSuiteScaffold`. Routes are a sealed interface in [Routes.kt](app/src/main/java/com/swayway/ui/navigation/Routes.kt); navigation is `backStack.clear(); backStack.add(...)` (see [NavHost.kt](app/src/main/java/com/swayway/ui/navigation/NavHost.kt)).
-3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes a `RouteSample` to Room, optionally sends a Telegram alert/log, and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
-4. **Adaptive sampling formula** (see [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
+3. **`CommuteWorker`** ([CommuteWorker.kt](app/src/main/java/com/swayway/worker/CommuteWorker.kt)) is the engine: reads config + secrets, calls Google Routes, writes live/forecast `RouteSample`s to Room, optionally sends a Telegram alert/log, and **re-enqueues itself** as a fresh `OneTimeWorkRequest` whose delay comes from the forecast policy plus `AdaptiveSampler.calculateNextDelay`. There is no `PeriodicWorkRequest` — adaptive cadence is incompatible with periodic work.
+4. **Forecast target policy** (see [RouteForecastPolicy.kt](common/src/main/kotlin/com/swayway/domain/RouteForecastPolicy.kt) and [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
+   ```
+   samples = live now (no departureTime), midpoint, window end, refinement
+   estimatedMinimum = min(successful sample durations, including live)
+   tolerance = min(max(5m, ceil(10% of estimatedMinimum)), 10m, ceil(20% of estimatedMinimum))
+   dynamicTarget = estimatedMinimum + tolerance
+   delay = liveDuration <= dynamicTarget || scanIncomplete ? maxCheckDelay : clamp(liveDuration - dynamicTarget, minCheckDelay, maxCheckDelay)
+   ```
+   The refinement sample is chosen after the first three calls: compare the live duration with the window-end duration; if live is lower or equal, sample halfway between now and the midpoint, otherwise sample halfway between the midpoint and the window end. Failed future calls are skipped from estimation; if the scan is incomplete, the next delay backs off to the upper check interval. The live no-`departureTime` call is reused as both current duration and the "now" sample for minimum estimation.
+5. **Legacy fixed-target adaptive formula** (still implemented by [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt) as the pure delay primitive):
    ```
    delay = routeDuration <= threshold ? maxCheckDelay : clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
    ```
    Defaults: `minCheckDelay = 1 minute`, `maxCheckDelay = 10 minutes`. Fractional minutes allowed. If duration is unknown, return `maxDelay`. If duration is at or below threshold, return `maxDelay` because the route is already good enough. Otherwise use time-to-threshold — if travel time is far above threshold, a useful state change is unlikely before roughly the difference has had time to disappear.
-5. **Persistence split**:
+6. **Persistence split**:
    - DataStore Preferences holds `AppConfig` as a JSON blob — non-secret config only ([ConfigRepository.kt](app/src/main/java/com/swayway/data/ConfigRepository.kt)).
    - SharedPreferences + `CryptoManager` (Android Keystore AES) holds encrypted Google key + Telegram bot token ([SecretRepository.kt](app/src/main/java/com/swayway/security/SecretRepository.kt)).
    - Room (`SwayWayDatabase`) stores `RouteSampleEntity`; `RouteHistoryRepository` exposes a `Flow<History>` and a JSONL exporter consumed by the History screen.
-6. **JSONL export** is rendered via `History.toJsonl()` in `common/`, written to `cacheDir/exports/`, then shared through a `FileProvider` declared in [AndroidManifest.xml](app/src/main/AndroidManifest.xml). Records are written into Room synchronously; export is user-triggered via Sharesheet.
-7. **Setup readiness** ([SetupReadiness.kt](common/src/main/kotlin/com/swayway/domain/SetupReadiness.kt)) computes `missingSetupRequirements(secrets)` from an `AppConfig` — used by the Dashboard to nudge into Settings/Config.
+7. **JSONL export** is rendered via `History.toJsonl()` in `common/`, written to `cacheDir/exports/`, then shared through a `FileProvider` declared in [AndroidManifest.xml](app/src/main/AndroidManifest.xml). Records are written into Room synchronously; export is user-triggered via Sharesheet.
+8. **Setup readiness** ([SetupReadiness.kt](common/src/main/kotlin/com/swayway/domain/SetupReadiness.kt)) computes `missingSetupRequirements(secrets)` from an `AppConfig` — used by the Dashboard to nudge into Settings/Config.
 
 ## BYOK secrets in tests
 
@@ -80,7 +89,7 @@ Never check secrets, `local.properties`, or generated JSONL exports into git.
 
 ## Sources of truth
 
-1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time, duration target, adaptive min/max delay, cooldown, alert channels), last alert state, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with per-direction weekdays, time windows, and duration targets; per-direction adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
+1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time), upper check interval, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with per-direction weekdays, time windows, and compatibility-only duration target fields for old JSON blobs; runtime alerting derives its target from forecast samples. Per-direction adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
 2. **Android Keystore-backed encrypted storage** — Google Routes API key, Telegram bot token, any other user-provided secret.
 3. **Android geofence state** — Gates whether the app checks a rule. Local fact only; never sent to a SwayWay backend (none exists).
 4. **Google Routes response** — A live route fact for one request. Not workflow state.
@@ -89,16 +98,16 @@ Never check secrets, `local.properties`, or generated JSONL exports into git.
 
 ## Glossary
 
-- **Adaptive sampling** — Worker scheduling policy where the next check delay is a function of how far current route duration is from that direction's commute target. Formula above.
+- **Adaptive sampling** — Worker scheduling policy where the next check delay is a function of how far current route duration is from the forecast-derived dynamic target. Formula above.
 - **Alert decision** — App-owned result: notify, suppress duplicate, or no-op.
 - **BYOK** — Bring your own key. User provides their own Google Routes API key and Telegram bot token.
-- **Commute rule** — Runtime-configured policy for one direction: weekdays, time window, duration target, adaptive bounds, cooldown, origin gate, alert channels. A rule with no weekdays is effectively disabled.
+- **Commute rule** — Runtime-configured policy for one direction: weekdays, time window, origin gate, adaptive bounds, cooldown, alert channels. The go-out target is derived per tick from forecast samples, not configured directly. A rule with no weekdays is effectively disabled.
 - **Direction** — `home_to_work` or `work_to_home`.
 - **Origin geofence** — Android-tracked geofence around the configured origin place (`home` or `work`) for the active commute rule.
 - **Place** — Configured user place: `home` or `work`.
 - **Route research record** — Local-only record of one Google Routes call; includes request metadata, optional raw response/error body, parsed duration, alert decision, sampling decision. **Never** includes API keys or bot tokens.
 - **Route research export** — User-triggered export of locally captured records (`.jsonl`).
-- **Silent Telegram route log** — Compact `sendMessage(disable_notification = true)` after a route sample. Includes record ID, direction, duration, target, distance, next delay, alert decision, error summary. Excludes raw Routes JSON, full coordinates, API keys, bot tokens, chat IDs.
+- **Silent Telegram route log** — Compact `sendMessage(disable_notification = true)` after a route sample. Includes record ID, direction, duration, forecast-derived target, distance, next delay, alert decision, error summary. Excludes raw Routes JSON, full coordinates, API keys, bot tokens, chat IDs.
 - **Watch window** — Local day/time interval where a rule's weekday and time-of-day match. No weekdays → no watch window.
 
 ## External API contracts
@@ -108,7 +117,7 @@ There is no SwayWay public API.
 ### Google Routes
 
 - Call Compute Routes directly from `common/`/`app/` with the user's key and a minimal field mask for duration and distance.
-- Driving mode, traffic-aware routing.
+- Driving mode, traffic-aware routing. Live/current route checks omit `departureTime`; forecast checks set a future RFC3339 `departureTime`.
 - Validate latitude in `[-90, 90]` and longitude in `[-180, 180]` before the request.
 - Redact coordinates and API keys from ordinary logs. Never log the key or include it in crash reports.
 - Treat Google errors as route-check failures. The next adaptive sample may try again; v1 has no internal retry loop.
@@ -121,7 +130,7 @@ There is no SwayWay public API.
 - `getMe` — validate the user-provided bot token (also: bot username for the start link).
 - `getUpdates` — only during setup, to discover the private chat ID after the user sends `/start`.
 - `sendMessage` — commute alerts (non-silent) and silent route logs (`disable_notification = true`).
-- Format alert text inside SwayWay. User config controls channels and duration targets, not arbitrary message templates.
+- Format alert text inside SwayWay. User config controls channels and watch windows, not arbitrary message templates or fixed duration targets.
 - Redact bot tokens from logs and errors.
 - v1 supports private Telegram chat only. Groups, channels, topics, and business connection messages are out of scope.
 - Failure handling:
@@ -149,28 +158,28 @@ Future external handoffs (the brief mentions Maps/Waze for the alert-firing path
 2. No-op outside active watch windows.
 3. No-op unless the phone is believed to be inside the rule's origin geofence.
 4. If the Google Routes key is missing, show a native setup-required notification instead of silently stopping.
-5. Call Google Routes for the current rule.
-6. Capture a route research record for every sample. Include raw response/error body only if raw capture is enabled.
+5. Call Google Routes for the current rule: one live call without `departureTime`, midpoint and window-end forecast calls, and one refinement forecast call when live/end forecast data is available.
+6. Capture a route research record for every successful sample. Store live rows as `TriggerSource.Interval`; store forecast rows as `TriggerSource.Forecast` with `timestamp = requested departure time`. Include raw response/error body only if raw capture is enabled.
 7. Send a silent Telegram route log if enabled and Telegram setup is complete.
-8. Decide locally whether route duration first crossed `<=` the active direction's target.
+8. Estimate the window minimum from successful samples and decide locally whether the live duration is `<=` the forecast-derived dynamic target.
 9. Fire native notification and/or Telegram based on configured channels.
 10. Send real Telegram alerts as non-silent.
 11. Suppress repeats until the next watch window unless the user resets the rule.
 12. Schedule the next check using adaptive sampling.
 
-*Today's worker covers steps 1, 5–7 (partial), 9–10, and 12. Watch-window gating, geofence-origin gating, setup-required notification, alert-crossing decision, and repeat suppression are design intent not yet shipped.*
+*Today's worker covers steps 1–3, 5–8, 10–12 for Telegram. Setup-required native notification and native route-ready notification behavior remain design intent.*
 
 ## Defaults and runtime configuration
 
 Everything commute-related is runtime-configurable in the app. Changing commute rules must not require recompilation.
 
 Defaults are first-run seed data only:
-- Home → work: Sunday-Thursday, 08:00–11:00, 30 minutes.
-- Work → home: Sunday-Thursday, 16:00–20:00, 30 minutes.
+- Home → work: Sunday-Thursday, 08:00–11:00.
+- Work → home: Sunday-Thursday, 16:00–20:00.
 
 The two directions are independent. Configuring weekdays on one direction only, the other only, both, or neither is supported. Clearing all weekdays for a direction disables it.
 
-Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, per-direction duration target, per-direction adaptive min/max delay, notification cooldown, alert channels (native / Telegram / both), raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID.
+Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, upper check interval, raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID. Compatibility-only duration target fields remain in `AppConfig` for old JSON reads/writes but are not exposed in Settings or used for alert decisions.
 
 ## Route research capture and export
 
@@ -189,7 +198,8 @@ History is for user inspection only; it must not drive alert decisions.
 
 - Group by local day, then by route history interval (= one local date + direction + matching watch window).
 - Each interval shows every sampled route time during that interval and clearly shows the fastest and slowest.
-- Highlight the fastest sample in bold green; the slowest in bold red.
+- Forecast samples appear as `FORECAST` rows but do not participate in fastest/slowest/current-interval summaries or charts.
+- Highlight the fastest live sample in bold green; the slowest live sample in bold red.
 - If multiple samples tie for fastest or slowest, highlight every tied sample.
 - If a single sample is both fastest and slowest, show both labels rather than an ambiguous single color.
 - Show timestamp, parsed duration, distance when present, alert decision, next adaptive delay.
@@ -199,11 +209,11 @@ History is for user inspection only; it must not drive alert decisions.
 ## Telegram message classes
 
 - **Silent route logs** — sent after each route sample when enabled, with `disable_notification = true`. Failure is non-fatal and must not disable native notifications.
-- **Real commute alerts** — sent only when the app decides the commute crossed the active direction's target, with `disable_notification = false` (or omitted). Native Android route-ready notifications remain non-silent.
+- **Real commute alerts** — sent only when the app decides the live duration crossed the forecast-derived dynamic target, with `disable_notification = false` (or omitted). Native Android route-ready notifications remain non-silent.
 
 ## Notifications and navigation
 
-Notification actions: open SwayWay, open Google Maps, open Waze. Google Maps and Waze are navigation handoffs only — they are **not** the source of threshold decisions because they don't return route duration to SwayWay.
+Notification actions: open SwayWay, open Google Maps, open Waze. Google Maps and Waze are navigation handoffs only — they are **not** the source of forecast target decisions because they don't return route duration to SwayWay.
 
 ## Safety and cost
 
@@ -225,9 +235,10 @@ Behaviors that belong in `common/` tests:
 
 - Weekday matching, local time windows, direction selection.
 - No-op when a direction's weekdays are empty; direction independence in all four combinations.
-- Geofence-origin gating, target crossing, cooldown reset, alert-channel decisions.
+- Geofence-origin gating, dynamic target crossing, cooldown reset, alert-channel decisions.
 - Adaptive next-check delay clamping and fractional-minute delays.
-- Google Routes request validation and response parsing.
+- Route forecast policy: sample departure selection, live sample reuse, dynamic target formula, incomplete-scan delay behavior, alert boundary.
+- Google Routes request validation, `departureTime` serialization, and response parsing.
 - Route research record creation; JSONL line shape.
 - Route history grouping by local day, direction, and watch window.
 - Route history fastest/slowest derivation, tie handling, exclusion of failed samples.
@@ -335,7 +346,7 @@ Use these values as tie-breakers when generating or changing SwayWay code, in pr
 
 These are recorded as design intent so future work doesn't reinvent them. Don't speculatively implement; pick them up when the trigger lands.
 
-- **Sealed `ConfigChange` events routed through `ConfigRepository.apply(change)`.** When the brief's fuller per-direction commute rules land (adaptive bounds, cooldowns, alert channels, and any richer rule fields on top of today's per-direction weekdays, time windows, and duration targets), replace scattered `viewModel.updateConfig(config.copy(...))` with a sealed `ConfigChange` (e.g. `ConfigureWeekdays(direction, days)`, `SetDurationTarget(direction, minutes)`, `SetAdaptiveBounds(direction, min, max)`) routed through one applier. Mirrors the `PipelineTransition` + `apply()` pattern from yehudav1: each variant declares its required fields non-nullable, dispatch is a single `when`, and the rule-evaluation logic in `:common` becomes JVM-testable without DataStore. Premature today (flat `AppConfig` and few call sites); load-bearing once full per-direction rules exist.
+- **Sealed `ConfigChange` events routed through `ConfigRepository.apply(change)`.** When the brief's fuller per-direction commute rules land (adaptive bounds, cooldowns, alert channels, and any richer rule fields on top of today's per-direction weekdays and time windows), replace scattered `viewModel.updateConfig(config.copy(...))` with a sealed `ConfigChange` (e.g. `ConfigureWeekdays(direction, days)`, `SetWatchWindow(direction, window)`, `SetAdaptiveBounds(direction, min, max)`) routed through one applier. Mirrors the `PipelineTransition` + `apply()` pattern from yehudav1: each variant declares its required fields non-nullable, dispatch is a single `when`, and the rule-evaluation logic in `:common` becomes JVM-testable without DataStore. Premature today (flat `AppConfig` and few call sites); load-bearing once full per-direction rules exist.
 - **`fun interface` seams for Android-final types.** Wrap `SecretRepository` and `ConfigRepository`'s platform calls (Keystore, SharedPreferences, DataStore) behind small `fun interface SecretStore` / `fun interface ConfigStore` so `:common` can hold pure `RuleEvaluator` / `AlertDecider` services that are JVM-unit-testable. Bundle with the per-direction rules work above.
 
 ## References
@@ -377,6 +388,8 @@ Bootstrap and templates:
 
 External APIs:
 - Google Routes Compute Routes: https://developers.google.com/maps/documentation/routes/compute_route_directions
+- Google Routes Compute Routes REST reference: https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes
+- Google Routes traffic model and future departure guidance: https://developers.google.com/maps/documentation/routes/traffic-model
 - Google Maps Platform API key security: https://developers.google.com/maps/api-security-best-practices
 - Google Maps Platform pricing: https://developers.google.com/maps/billing-and-pricing/pricing
 - Telegram Bot API: https://core.telegram.org/bots/api

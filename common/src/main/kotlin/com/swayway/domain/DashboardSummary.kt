@@ -3,7 +3,6 @@ package com.swayway.domain
 import java.time.Instant
 import java.time.ZonedDateTime
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 data class DashboardSummary(
     val interval: DashboardIntervalState,
@@ -66,6 +65,7 @@ fun AppConfig.dashboardSummary(
                 history.samples
                     .filter { sample ->
                         sample.direction == interval.direction &&
+                            sample.triggerSource == TriggerSource.Interval &&
                             sample.isInside(interval.startAt, interval.endAt)
                     }.toSampleSummary()
             }
@@ -133,7 +133,7 @@ private fun AppConfig.nextSampleAt(
         is DashboardIntervalState.Inside -> {
             val candidate =
                 samples.latest
-                    ?.let { latest -> nextSampleAt(latest, now) }
+                    ?.let { latest -> nextSampleAt(latest.timestamp, now) }
                     ?.takeIf { it.isAfter(now) }
                     ?: now
             if (candidate.isBefore(interval.endAt)) {
@@ -155,18 +155,14 @@ private fun AppConfig.hasEndedWindowToday(now: ZonedDateTime): Boolean {
 
 private fun AppConfig.upperDelayMinutes(): Int = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES)
 
-private fun AppConfig.nextSampleDelay(sample: RouteSample): kotlin.time.Duration =
-    AdaptiveSampler(maxDelay = upperDelayMinutes().minutes).calculateNextDelay(
-        routeDuration = sample.durationSeconds.seconds,
-        threshold = durationTargetMinutesFor(sample.direction).minutes,
-    )
+private fun AppConfig.nextSampleDelay(): kotlin.time.Duration = upperDelayMinutes().minutes
 
 private fun AppConfig.nextSampleAt(
-    sample: RouteSample,
+    sampleTimestamp: Long,
     now: ZonedDateTime,
 ): ZonedDateTime =
     Instant
-        .ofEpochMilli(sample.timestamp + nextSampleDelay(sample).inWholeMilliseconds)
+        .ofEpochMilli(sampleTimestamp + nextSampleDelay().inWholeMilliseconds)
         .atZone(now.zone)
 
 private fun RouteSample.isInside(

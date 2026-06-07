@@ -32,8 +32,11 @@ class DashboardSummaryTest {
                 durationSeconds = 20 * 60,
                 direction = Direction.WorkToHome,
             )
+        val forecast =
+            sample(at(dayOfWeekIso = 1, hour = 10, minute = 45), durationSeconds = 5 * 60)
+                .copy(triggerSource = TriggerSource.Forecast)
 
-        val summary = config.dashboardSummary(History(listOf(slowest, fastest, previousWindow, otherDirection)), now)
+        val summary = config.dashboardSummary(History(listOf(slowest, fastest, previousWindow, otherDirection, forecast)), now)
 
         val interval = assertIs<DashboardIntervalState.Inside>(summary.interval)
         assertEquals(Direction.HomeToWork, interval.direction)
@@ -101,7 +104,7 @@ class DashboardSummaryTest {
     }
 
     @Test
-    fun nextSampleUsesTheActiveDirectionsTarget() {
+    fun nextSampleUsesMaxCheckIntervalForLatestObservedSample() {
         val now = at(dayOfWeekIso = 1, hour = 16, minute = 40)
         val latest =
             sample(

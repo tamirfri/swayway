@@ -182,7 +182,7 @@ fun ConfigScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Set the places SwayWay watches and each direction's commute target.",
+            text = "Set the places and watch windows SwayWay uses for each direction.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -262,45 +262,6 @@ fun ConfigScreen(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(24.dp))
 
-        Text(
-            text = "Route timing",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        SettingHeader(
-            icon = Icons.Rounded.Timer,
-            label = stringResource(R.string.commute_duration_targets_label),
-            infoTitle = stringResource(R.string.commute_duration_target_info_title),
-            infoBody = stringResource(R.string.commute_duration_target_info_body),
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DirectionDurationTargetSlider(
-            title = "Home → Work",
-            targetMinutes = draftConfig.homeToWorkDurationTargetMinutes,
-            onTargetMinutesChanged = {
-                draftConfig = draftConfig.copy(homeToWorkDurationTargetMinutes = it)
-            },
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DirectionDurationTargetSlider(
-            title = "Work → Home",
-            targetMinutes = draftConfig.workToHomeDurationTargetMinutes,
-            onTargetMinutesChanged = {
-                draftConfig = draftConfig.copy(workToHomeDurationTargetMinutes = it)
-            },
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-        HorizontalDivider()
-        Spacer(modifier = Modifier.height(24.dp))
-
         // Advanced section — collapsed by default. Houses everything most
         // users won't need to touch on first setup.
         AdvancedSection(
@@ -340,25 +301,6 @@ private fun SaveSettingsButton(
             Text(if (hasUnsavedChanges) "Save settings" else "Settings saved")
         }
     }
-}
-
-@Composable
-private fun DirectionDurationTargetSlider(
-    title: String,
-    targetMinutes: Int,
-    onTargetMinutesChanged: (Int) -> Unit,
-) {
-    Text(
-        text = "$title target: $targetMinutes min",
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-    )
-    Slider(
-        value = targetMinutes.toFloat(),
-        onValueChange = { onTargetMinutesChanged(it.roundToInt()) },
-        valueRange = 1f..40f,
-        steps = 38,
-    )
 }
 
 @Composable

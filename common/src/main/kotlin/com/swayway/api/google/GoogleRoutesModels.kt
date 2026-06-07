@@ -11,18 +11,24 @@ data class RoutesRequest(
     val destination: Waypoint,
     val travelMode: String,
     val routingPreference: String,
+    // Official Routes API field: optional RFC3339 timestamp. When omitted,
+    // Google defaults departure time to request time.
+    // https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes
+    val departureTime: String? = null,
     val computeAlternativeRoutes: Boolean = false,
 )
 
 fun trafficAwareDrivingRoutesRequest(
     origin: Waypoint,
     destination: Waypoint,
+    departureTime: String? = null,
 ): RoutesRequest =
     RoutesRequest(
         origin = origin,
         destination = destination,
         travelMode = TRAVEL_MODE_DRIVE,
         routingPreference = ROUTING_PREFERENCE_TRAFFIC_AWARE_OPTIMAL,
+        departureTime = departureTime,
     )
 
 @Serializable

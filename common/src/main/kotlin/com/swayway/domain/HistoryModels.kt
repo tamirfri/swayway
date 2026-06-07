@@ -17,7 +17,7 @@ import java.time.ZoneId
  * Orthogonal to [Direction] (which tip of the commute) so that adding a third
  * trigger source later doesn't 2× the value space.
  */
-enum class TriggerSource { Interval, Test }
+enum class TriggerSource { Interval, Test, Forecast }
 
 @Serializable
 data class RouteSample(
@@ -101,16 +101,18 @@ data class RouteHistoryInterval(
     val label: String,
     val samples: List<RouteSample>,
 ) {
-    private val fastestDurationSeconds = samples.minOfOrNull { it.durationSeconds }
-    private val slowestDurationSeconds = samples.maxOfOrNull { it.durationSeconds }
+    val observedSamples: List<RouteSample> = samples.filter { it.triggerSource == TriggerSource.Interval }
+
+    private val fastestDurationSeconds = observedSamples.minOfOrNull { it.durationSeconds }
+    private val slowestDurationSeconds = observedSamples.maxOfOrNull { it.durationSeconds }
 
     // All samples tied at the fastest/slowest duration. Spec: "If multiple
     // samples tie for fastest or slowest, highlight every tied sample."
     val fastestSamples: List<RouteSample> =
-        fastestDurationSeconds?.let { fastest -> samples.filter { it.durationSeconds == fastest } }
+        fastestDurationSeconds?.let { fastest -> observedSamples.filter { it.durationSeconds == fastest } }
             ?: emptyList()
     val slowestSamples: List<RouteSample> =
-        slowestDurationSeconds?.let { slowest -> samples.filter { it.durationSeconds == slowest } }
+        slowestDurationSeconds?.let { slowest -> observedSamples.filter { it.durationSeconds == slowest } }
             ?: emptyList()
 
     fun isFastest(sample: RouteSample): Boolean = sample.matchesDuration(fastestDurationSeconds)

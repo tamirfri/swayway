@@ -26,6 +26,12 @@ fun AppConfig.activeDirection(now: ZonedDateTime): Direction? {
     }
 }
 
+fun AppConfig.activeWindowEnd(now: ZonedDateTime): ZonedDateTime? {
+    val direction = activeDirection(now) ?: return null
+    val window = windowFor(direction) ?: return null
+    return now.atMinuteOfDay(window.endMinuteOfDay)
+}
+
 /**
  * The next instant at which a watch window opens, looking forward up to
  * 7 days. Walks day-by-day from `now` (inclusive of today's remaining

@@ -14,17 +14,23 @@ class HistoryModelsTest {
         val fastest = routeSample("2026-05-20T06:05:00Z", durationSeconds = 1_500)
         val slowest = routeSample("2026-05-20T06:10:00Z", durationSeconds = 2_100)
         val middle = routeSample("2026-05-20T06:15:00Z", durationSeconds = 1_800)
+        val forecast =
+            routeSample("2026-05-20T06:20:00Z", durationSeconds = 1_200)
+                .copy(triggerSource = TriggerSource.Forecast)
 
-        val days = History(listOf(fastest, slowest, middle)).summaries(zoneId)
+        val days = History(listOf(fastest, slowest, middle, forecast)).summaries(zoneId)
 
         assertEquals(1, days.size)
         val interval = days.single().intervals.single()
+        assertEquals(setOf(fastest, slowest, middle), interval.observedSamples.toSet())
         assertEquals(listOf(fastest), interval.fastestSamples)
         assertEquals(listOf(slowest), interval.slowestSamples)
         assertTrue(interval.isFastest(fastest))
         assertTrue(interval.isSlowest(slowest))
         assertFalse(interval.isFastest(middle))
         assertFalse(interval.isSlowest(middle))
+        assertFalse(interval.isFastest(forecast))
+        assertFalse(interval.isSlowest(forecast))
     }
 
     @Test
@@ -170,6 +176,28 @@ class HistoryModelsTest {
         assertEquals(Direction.HomeToWork, decoded.samples[1].direction)
         assertEquals(TriggerSource.Interval, decoded.samples[0].triggerSource)
         assertEquals(Direction.WorkToHome, decoded.samples[0].direction)
+    }
+
+    @Test
+    fun jsonlRoundTripPreservesForecastTrigger() {
+        val forecast =
+            RouteSample(
+                timestamp = Instant.parse("2026-05-20T08:30:00Z").toEpochMilli(),
+                durationSeconds = 1_500,
+                originName = "Home",
+                destinationName = "Work",
+                triggerSource = TriggerSource.Forecast,
+                direction = Direction.HomeToWork,
+            )
+
+        assertEquals(
+            TriggerSource.Forecast,
+            History
+                .fromJsonl(History(listOf(forecast)).toJsonl())
+                .samples
+                .single()
+                .triggerSource,
+        )
     }
 
     @Test

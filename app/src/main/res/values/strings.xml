@@ -10,10 +10,6 @@
     <string name="max_check_interval_label">Max Check Interval</string>
     <string name="max_check_interval_slider_label">Max Check Interval: %1$d min</string>
 
-    <string name="commute_duration_targets_label">Commute Duration Targets</string>
-    <string name="commute_duration_target_info_title">Commute duration targets</string>
-    <string name="commute_duration_target_info_body">Each direction has its own target. When the live commute duration is at or below that direction\'s target, the first Telegram log message in the current watch window uses a normal notification. Later checks in the same window are sent silently so the chat record stays complete without buzzing the phone again.</string>
-
     <string name="activation_radius_slider_label">Activation Radius: %1$s</string>
     <string name="activation_radius_info_title">Activation radius</string>
     <string name="activation_radius_info_body">Maximum distance from a direction\'s origin (Home for Home→Work, Work for Work→Home) at which the worker fires. Each tick checks the phone\'s precise location: outside this radius, SwayWay skips the API call and waits for the next tick. Approximate location can be too broad for this gate, so SwayWay needs Precise location.</string>
@@ -21,8 +17,8 @@
     <string name="adaptive_sampling_info_title">Adaptive sampling</string>
     <string name="adaptive_sampling_info_body">
         <![CDATA[
-        <b><i>Max Check Interval</i></b> is the longest gap SwayWay will wait between two route checks. Inside a <b>watch window</b>, the adaptive sampler picks the next check from the route duration and that direction\'s <b>commute target</b>:<br/>
-        • If the route is already at or below the target, or the duration is unavailable, it waits the full <b><i>Max Check Interval</i></b>.<br/>
+        <b><i>Max Check Interval</i></b> is the longest gap SwayWay will wait between two route checks. Inside a <b>watch window</b>, SwayWay samples the route now, midway to the window end, at the window end, then one extra point inside the better-looking half. It estimates the best remaining duration, adds a small tolerance, then uses that as today\'s go-out target:<br/>
+        • If the live route is already at or below that target, or the forecast is unavailable, it waits the full <b><i>Max Check Interval</i></b>.<br/>
         • If traffic is above the target, it checks sooner — around when the route could cross back, clamped between 1 minute and <b><i>Max Check Interval</i></b>.<br/>
         Outside watch windows, it sleeps until the next window.
         ]]>

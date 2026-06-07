@@ -194,13 +194,22 @@ fun HistoryScreen(
 
                             HistoryViewMode.Graph -> {
                                 item {
-                                    DurationChart(
-                                        samples = interval.samples,
-                                        timeFormat = timeFormat,
-                                        isFastest = interval::isFastest,
-                                        isSlowest = interval::isSlowest,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    )
+                                    if (interval.observedSamples.isEmpty()) {
+                                        Text(
+                                            text = "No live samples to graph.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(bottom = 8.dp),
+                                        )
+                                    } else {
+                                        DurationChart(
+                                            samples = interval.observedSamples,
+                                            timeFormat = timeFormat,
+                                            isFastest = interval::isFastest,
+                                            isSlowest = interval::isSlowest,
+                                            modifier = Modifier.padding(bottom = 8.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -472,6 +481,13 @@ fun SampleItem(
                         text = "TEST",
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+                if (sample.triggerSource == TriggerSource.Forecast) {
+                    HistoryLabel(
+                        text = "FORECAST",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }

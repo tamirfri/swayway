@@ -17,24 +17,6 @@ class AppConfigTest {
         assertEquals(DEFAULT_ALERT_THRESHOLD_MINUTES, config.workToHomeDurationTargetMinutes)
     }
 
-    @ParameterizedTest
-    @CsvSource(
-        "HomeToWork, 24",
-        "WorkToHome, 36",
-    )
-    fun durationTargetIsDirectionSpecific(
-        direction: Direction,
-        expectedMinutes: Int,
-    ) {
-        val config =
-            AppConfig(
-                homeToWorkDurationTargetMinutes = 24,
-                workToHomeDurationTargetMinutes = 36,
-            )
-
-        assertEquals(expectedMinutes, config.durationTargetMinutesFor(direction))
-    }
-
     @Test
     fun roundTripsThroughJson() {
         val config =

@@ -12,8 +12,8 @@ import java.util.Locale
  * configured check produces a [Log] message; loudness reflects user attention
  * worthiness. The previous cooldown-based suppression (skip messages we've
  * already sent recently) was replaced with always-send + loud-once-per-window
- * — the chat record is always complete, the phone only buzzes for first
- * target crossings.
+ * — the chat record is always complete, the phone only buzzes when the
+ * route first crosses today's dynamic go-out target.
  *
  * - [Skip] — nothing to send (no chat configured, or no duration to log).
  * - [Log] — a message to dispatch to Telegram.
@@ -44,15 +44,16 @@ sealed interface AlertDecision {
 fun AppConfig.alertDecision(
     direction: Direction,
     durationSeconds: Int?,
+    dynamicTargetSeconds: Int?,
+    estimatedMinimumSeconds: Int?,
+    toleranceSeconds: Int?,
     now: ZonedDateTime,
     workerState: WorkerState = WorkerState(),
 ): AlertDecision {
     val chatId = telegramChatId
     if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.Skip
 
-    val targetMinutes = durationTargetMinutesFor(direction)
-    val targetSeconds = targetMinutes * 60
-    val belowTarget = durationSeconds <= targetSeconds
+    val belowTarget = dynamicTargetSeconds?.let { durationSeconds <= it } == true
     val firstLoudOfWindow =
         belowTarget && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
 
@@ -62,7 +63,9 @@ fun AppConfig.alertDecision(
             formatLogLine(
                 direction = direction,
                 durationSeconds = durationSeconds,
-                targetMinutes = targetMinutes,
+                dynamicTargetSeconds = dynamicTargetSeconds,
+                estimatedMinimumSeconds = estimatedMinimumSeconds,
+                toleranceSeconds = toleranceSeconds,
                 belowTarget = belowTarget,
                 now = now,
             ),
@@ -93,13 +96,21 @@ fun AppConfig.errorLog(
 private fun formatLogLine(
     direction: Direction,
     durationSeconds: Int,
-    targetMinutes: Int,
+    dynamicTargetSeconds: Int?,
+    estimatedMinimumSeconds: Int?,
+    toleranceSeconds: Int?,
     belowTarget: Boolean,
     now: ZonedDateTime,
 ): String {
     val arrow = direction.compactRouteEmojiLabel()
     val status = if (belowTarget) "✅" else "⚠️"
-    return "$arrow ${durationSeconds.formatSampleDuration()} (target $targetMinutes) $status ${formatHHmm(now)}"
+    if (dynamicTargetSeconds == null || estimatedMinimumSeconds == null || toleranceSeconds == null) {
+        return "$arrow ${durationSeconds.formatSampleDuration()} (forecast unavailable) $status ${formatHHmm(now)}"
+    }
+    return "$arrow ${durationSeconds.formatSampleDuration()} " +
+        "(best ${estimatedMinimumSeconds.formatSampleDuration()}, " +
+        "go-out ${dynamicTargetSeconds.formatSampleDuration()}, " +
+        "+${toleranceSeconds.formatSampleDuration()}) $status ${formatHHmm(now)}"
 }
 
 // Locale.ROOT keeps Western digits even on Arabic/Persian/Hindi devices, so
@@ -109,7 +120,8 @@ private fun formatHHmm(now: ZonedDateTime): String = String.format(Locale.ROOT, 
 /**
  * True iff [lastLoudAtEpochMillis] is on or after today's active window's
  * start instant. Used to fire only one *loud* message per direction per
- * window-day; subsequent below-target samples downgrade to silent logs.
+ * window-day; subsequent samples below the dynamic go-out target downgrade
+ * to silent logs.
  *
  * If no window applies right now (off-day or off-hours), we conservatively
  * treat any prior loud message as already-counted — the worker shouldn't be

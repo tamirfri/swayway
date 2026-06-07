@@ -77,7 +77,12 @@ fun DashboardScreen(
     onOpenKeys: () -> Unit,
     onOpenRoute: () -> Unit,
 ) {
-    val lastSample = remember(history) { history.samples.maxByOrNull { it.timestamp } }
+    val lastSample =
+        remember(history) {
+            history.samples
+                .filter { it.triggerSource == TriggerSource.Interval }
+                .maxByOrNull { it.timestamp }
+        }
     val missingItems = remember(config, secrets) { config.missingSetupRequirements(secrets) }
     val isReady = missingItems.isEmpty()
     val canToggleMonitoring = isReady || config.isMonitoringEnabled
@@ -589,6 +594,7 @@ private fun TriggerSource.dashboardLabel(): String =
     when (this) {
         TriggerSource.Interval -> "Interval"
         TriggerSource.Test -> "Test"
+        TriggerSource.Forecast -> "Forecast"
     }
 
 private fun RouteSample.clock(now: ZonedDateTime): String =

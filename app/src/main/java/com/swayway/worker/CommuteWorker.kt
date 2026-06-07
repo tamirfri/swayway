@@ -17,25 +17,32 @@ import com.swayway.api.telegram.telegramMethodUrl
 import com.swayway.data.ConfigRepository
 import com.swayway.data.WorkerStateRepository
 import com.swayway.data.history.RouteHistoryRepository
-import com.swayway.domain.AdaptiveSampler
 import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
+import com.swayway.domain.RouteForecastDecision
+import com.swayway.domain.RouteForecastDeparture
+import com.swayway.domain.RouteForecastSample
+import com.swayway.domain.RouteForecastSamplePoint
 import com.swayway.domain.RouteSample
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.activeDirection
+import com.swayway.domain.activeWindowEnd
 import com.swayway.domain.alertDecision
-import com.swayway.domain.durationTargetMinutesFor
 import com.swayway.domain.errorLog
 import com.swayway.domain.haversineDistanceMeters
 import com.swayway.domain.isWithinRadius
 import com.swayway.domain.minutesUntilNextWindow
+import com.swayway.domain.routeForecastDecision
+import com.swayway.domain.routeForecastDepartures
+import com.swayway.domain.routeForecastRefinementDeparture
 import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.location.FusedLocationProviderImpl
 import com.swayway.security.SecretRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
@@ -84,6 +91,11 @@ class CommuteWorker(
             scheduleAtNextWindowStart(config, now)
             return Result.success()
         }
+        val windowEnd =
+            config.activeWindowEnd(now) ?: run {
+                scheduleAtNextWindowStart(config, now)
+                return Result.success()
+            }
 
         // Activation-radius gate: AND of "inside watch window" + "near the
         // active direction's origin". Replaces the previous system-level
@@ -124,7 +136,7 @@ class CommuteWorker(
             return Result.success()
         }
 
-        val duration: kotlin.time.Duration? =
+        val forecastDecision: RouteForecastDecision? =
             try {
                 runRouteCheck(
                     config = config,
@@ -133,6 +145,8 @@ class CommuteWorker(
                     work = work,
                     googleKey = googleKey,
                     telegramToken = telegramToken,
+                    now = now,
+                    windowEnd = windowEnd,
                 )
             } catch (e: CancellationException) {
                 // Honor coroutine cancellation — never schedule successor work
@@ -151,12 +165,12 @@ class CommuteWorker(
                 null
             }
 
-        // Reschedule via AdaptiveSampler so a transient outage doesn't kill
-        // the chain. The sampler returns maxDelay when duration is null.
+        // Keep the adaptive cadence shape: when the live duration is above
+        // the dynamic go-out target, check again around when that gap could
+        // disappear. Missing forecast data backs off to Max Check Interval.
         scheduleNextCheck(
             config = config,
-            duration = duration,
-            threshold = config.durationTargetMinutesFor(direction).minutes,
+            delay = forecastDecision?.nextDelay ?: config.maxCheckDelay(),
         )
         return Result.success()
     }
@@ -168,7 +182,9 @@ class CommuteWorker(
         work: com.swayway.domain.Location,
         googleKey: String,
         telegramToken: String,
-    ): Duration? {
+        now: ZonedDateTime,
+        windowEnd: ZonedDateTime,
+    ): RouteForecastDecision? {
         // Origin/destination flip based on the active direction. The brief
         // mentions both directions; we previously only ever queried H→W.
         val (origin, destination) =
@@ -176,40 +192,87 @@ class CommuteWorker(
                 Direction.HomeToWork -> home to work
                 Direction.WorkToHome -> work to home
             }
-        val request =
-            trafficAwareDrivingRoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
-                destination = Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
+        val departures = routeForecastDepartures(now = now, windowEnd = windowEnd)
+        val expectedForecastPoints =
+            departures
+                .filter { it.point != RouteForecastSamplePoint.LiveNow }
+                .mapTo(mutableSetOf()) { it.point }
+        val liveDeparture = departures.single { it.point == RouteForecastSamplePoint.LiveNow }
+        val liveCheck =
+            fetchRouteSample(
+                googleKey = googleKey,
+                origin = origin,
+                destination = destination,
+                departureTime = liveDeparture.departureTime,
             )
-        val response = googleApi.computeRoutes(googleKey, request = request)
-        val route = response.routes.firstOrNull()
-        val durationString = route?.duration // e.g. "1200s"
-        Log.d(TAG, "Route ${direction.name} duration: $durationString")
-        val parsedDuration = durationString?.toGoogleDurationOrNull()
+        Log.d(TAG, "Route ${direction.name} live duration: ${liveCheck.durationString}")
 
-        if (durationString != null) {
-            val durationSeconds = parsedDuration?.inWholeSeconds?.toInt()
-            val staticDurationSeconds =
-                route.staticDuration
-                    ?.toGoogleDurationOrNull()
-                    ?.inWholeSeconds
-                    ?.toInt()
-            if (durationSeconds != null) {
-                routeHistoryRepository.addSample(
-                    RouteSample(
-                        timestamp = System.currentTimeMillis(),
-                        durationSeconds = durationSeconds,
-                        staticDurationSeconds = staticDurationSeconds,
-                        distanceMeters = route.distanceMeters,
-                        originName = origin.name,
-                        destinationName = destination.name,
-                        triggerSource = TriggerSource.Interval,
-                        direction = direction,
-                    ),
-                )
+        val forecastSamples =
+            mutableListOf(
+                RouteForecastSample(
+                    point = RouteForecastSamplePoint.LiveNow,
+                    duration = liveCheck.parsedDuration,
+                ),
+            )
+
+        if (liveCheck.durationSeconds != null) {
+            archiveRouteSample(
+                check = liveCheck,
+                timestamp = System.currentTimeMillis(),
+                origin = origin,
+                destination = destination,
+                triggerSource = TriggerSource.Interval,
+                direction = direction,
+            )
+        }
+        if (liveCheck.parsedDuration == null) return null
+
+        departures
+            .filter { it.point != RouteForecastSamplePoint.LiveNow }
+            .forEach { departure ->
+                fetchAndArchiveForecastSample(
+                    googleKey = googleKey,
+                    origin = origin,
+                    destination = destination,
+                    direction = direction,
+                    departure = departure,
+                )?.let { sample -> forecastSamples += sample }
             }
 
-            val nowZoned = ZonedDateTime.now()
+        val refinementDeparture =
+            routeForecastRefinementDeparture(
+                now = now,
+                windowEnd = windowEnd,
+                samples = forecastSamples,
+            )
+        if (refinementDeparture != null) {
+            expectedForecastPoints += refinementDeparture.point
+        }
+
+        refinementDeparture?.let { departure ->
+            fetchAndArchiveForecastSample(
+                googleKey = googleKey,
+                origin = origin,
+                destination = destination,
+                direction = direction,
+                departure = departure,
+            )?.let { sample -> forecastSamples += sample }
+        }
+
+        val successfulForecastPoints =
+            forecastSamples
+                .filter { it.point != RouteForecastSamplePoint.LiveNow && it.duration != null }
+                .mapTo(mutableSetOf()) { it.point }
+        val scanComplete = expectedForecastPoints.all { it in successfulForecastPoints }
+
+        val forecastDecision =
+            routeForecastDecision(
+                samples = forecastSamples,
+                maxDelay = config.maxCheckDelay(),
+                scanComplete = scanComplete,
+            )
+
+        if (liveCheck.durationSeconds != null) {
             // Read fresh worker state for the loud-once gate. Reading right
             // before the decision (rather than at doWork() start) avoids any
             // window where two ticks both think they're "first of window".
@@ -218,16 +281,111 @@ class CommuteWorker(
                 decision =
                     config.alertDecision(
                         direction = direction,
-                        durationSeconds = durationSeconds,
-                        now = nowZoned,
+                        durationSeconds = liveCheck.durationSeconds,
+                        dynamicTargetSeconds = forecastDecision?.dynamicTarget?.ceilWholeSeconds(),
+                        estimatedMinimumSeconds = forecastDecision?.estimatedMinimumDuration?.ceilWholeSeconds(),
+                        toleranceSeconds = forecastDecision?.tolerance?.ceilWholeSeconds(),
+                        now = now,
                         workerState = workerState,
                     ),
-                nowEpochMillis = nowZoned.toInstant().toEpochMilli(),
+                nowEpochMillis = now.toInstant().toEpochMilli(),
                 telegramToken = telegramToken,
             )
         }
 
-        return parsedDuration
+        return forecastDecision
+    }
+
+    private suspend fun fetchAndArchiveForecastSample(
+        googleKey: String,
+        origin: com.swayway.domain.Location,
+        destination: com.swayway.domain.Location,
+        direction: Direction,
+        departure: RouteForecastDeparture,
+    ): RouteForecastSample? {
+        val requestedDeparture = departure.departureTime ?: return null
+        val forecastCheck =
+            try {
+                fetchRouteSample(
+                    googleKey = googleKey,
+                    origin = origin,
+                    destination = destination,
+                    departureTime = requestedDeparture,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Forecast route check failed for ${departure.point}", e)
+                return null
+            }
+
+        Log.d(TAG, "Route ${direction.name} ${departure.point} duration: ${forecastCheck.durationString}")
+        archiveRouteSample(
+            check = forecastCheck,
+            timestamp = requestedDeparture.toEpochMilli(),
+            origin = origin,
+            destination = destination,
+            triggerSource = TriggerSource.Forecast,
+            direction = direction,
+        )
+        return RouteForecastSample(
+            point = departure.point,
+            duration = forecastCheck.parsedDuration,
+        )
+    }
+
+    private suspend fun fetchRouteSample(
+        googleKey: String,
+        origin: com.swayway.domain.Location,
+        destination: com.swayway.domain.Location,
+        departureTime: Instant?,
+    ): RouteCheckSample {
+        val request =
+            trafficAwareDrivingRoutesRequest(
+                origin = Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
+                destination = Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
+                departureTime = departureTime?.toString(),
+            )
+        val response = googleApi.computeRoutes(googleKey, request = request)
+        val route = response.routes.firstOrNull()
+        val durationString = route?.duration
+        val parsedDuration = durationString?.toGoogleDurationOrNull()
+        val staticDurationSeconds =
+            route
+                ?.staticDuration
+                ?.toGoogleDurationOrNull()
+                ?.inWholeSeconds
+                ?.toInt()
+        return RouteCheckSample(
+            durationString = durationString,
+            parsedDuration = parsedDuration,
+            durationSeconds = parsedDuration?.inWholeSeconds?.toInt(),
+            staticDurationSeconds = staticDurationSeconds,
+            distanceMeters = route?.distanceMeters,
+        )
+    }
+
+    private suspend fun archiveRouteSample(
+        check: RouteCheckSample,
+        timestamp: Long,
+        origin: com.swayway.domain.Location,
+        destination: com.swayway.domain.Location,
+        triggerSource: TriggerSource,
+        direction: Direction,
+    ) {
+        val durationSeconds = check.durationSeconds ?: return
+        routeHistoryRepository.addSample(
+            RouteSample(
+                timestamp = timestamp,
+                durationSeconds = durationSeconds,
+                staticDurationSeconds = check.staticDurationSeconds,
+                distanceMeters = check.distanceMeters,
+                originName = origin.name,
+                destinationName = destination.name,
+                triggerSource = triggerSource,
+                direction = direction,
+            ),
+        )
     }
 
     /**
@@ -279,19 +437,13 @@ class CommuteWorker(
 
     private fun scheduleNextCheck(
         config: AppConfig,
-        duration: Duration?,
-        threshold: Duration,
+        delay: Duration,
     ) {
-        val sampler =
-            AdaptiveSampler(
-                maxDelay = config.checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes,
-            )
-        val nextDelay = sampler.calculateNextDelay(routeDuration = duration, threshold = threshold)
-        Log.d(TAG, "Scheduling next check in $nextDelay")
+        Log.d(TAG, "Scheduling next check in $delay")
 
         val nextRequest =
             OneTimeWorkRequestBuilder<CommuteWorker>()
-                .setInitialDelay(nextDelay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+                .setInitialDelay(delay.inWholeMilliseconds, TimeUnit.MILLISECONDS)
                 .build()
 
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
@@ -359,3 +511,20 @@ class CommuteWorker(
         private const val MAX_OUT_OF_WINDOW_DELAY_MINUTES = 24L * 60L
     }
 }
+
+private data class RouteCheckSample(
+    val durationString: String?,
+    val parsedDuration: Duration?,
+    val durationSeconds: Int?,
+    val staticDurationSeconds: Int?,
+    val distanceMeters: Int?,
+)
+
+private fun AppConfig.maxCheckDelay(): Duration = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes
+
+private fun Duration.ceilWholeSeconds(): Int =
+    ((inWholeMilliseconds + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND)
+        .coerceAtMost(Int.MAX_VALUE.toLong())
+        .toInt()
+
+private const val MILLIS_PER_SECOND = 1_000L
