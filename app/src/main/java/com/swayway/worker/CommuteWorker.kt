@@ -216,33 +216,39 @@ class CommuteWorker(
             direction = direction,
         )
 
-        val forecastSamples = mutableListOf(RouteForecastSample(RouteForecastSamplePoint.LiveNow, liveDuration))
-        // The scan is complete iff every forecast departure we attempt comes
-        // back with a usable duration; a single miss backs the next check off
-        // to the upper interval (see routeForecastDecision).
-        var scanComplete = true
+        suspend fun fetchForecast(departure: RouteForecastDeparture): RouteForecastSample? =
+            fetchAndArchiveForecastSample(
+                googleKey = googleKey,
+                origin = origin,
+                destination = destination,
+                direction = direction,
+                departure = departure,
+            )
 
-        suspend fun runForecast(departure: RouteForecastDeparture) {
-            val sample =
-                fetchAndArchiveForecastSample(
-                    googleKey = googleKey,
-                    origin = origin,
-                    destination = destination,
-                    direction = direction,
-                    departure = departure,
-                )
-            if (sample?.duration == null) scanComplete = false else forecastSamples += sample
-        }
+        val liveSample = RouteForecastSample(RouteForecastSamplePoint.LiveNow, liveDuration)
+        val firstPass =
+            departures
+                .filter { it.point != RouteForecastSamplePoint.LiveNow }
+                .map { fetchForecast(it) }
 
-        departures.filter { it.point != RouteForecastSamplePoint.LiveNow }.forEach { runForecast(it) }
         // Refinement depends on the live + window-end durations gathered above,
-        // so it must run after the first forecast pass.
-        routeForecastRefinementDeparture(now = now, windowEnd = windowEnd, samples = forecastSamples)
-            ?.let { runForecast(it) }
+        // so it must run after the first pass; a null departure means it was
+        // never scheduled (and so is not a miss).
+        val priorSamples = listOf(liveSample) + firstPass.filterNotNull().filter { it.duration != null }
+        val refinementDeparture =
+            routeForecastRefinementDeparture(now = now, windowEnd = windowEnd, samples = priorSamples)
+        val refinement = refinementDeparture?.let { fetchForecast(it) }
+
+        // The scan is complete iff every forecast fetch we issued came back with
+        // a usable duration; a single miss backs the next check off to the upper
+        // interval (see routeForecastDecision).
+        val scanComplete =
+            firstPass.all { it?.duration != null } &&
+                (refinementDeparture == null || refinement?.duration != null)
 
         val forecastDecision =
             routeForecastDecision(
-                samples = forecastSamples,
+                samples = priorSamples + listOfNotNull(refinement?.takeIf { it.duration != null }),
                 maxDelay = config.maxCheckDelay(),
                 scanComplete = scanComplete,
                 dry = liveCheck.staticDurationSeconds?.seconds,
