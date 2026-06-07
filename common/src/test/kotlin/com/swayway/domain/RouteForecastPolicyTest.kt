@@ -262,6 +262,24 @@ class RouteForecastPolicyTest {
     }
 
     @Test
+    fun nextDelayClampsToMinDelay() {
+        val decision =
+            routeForecastDecision(
+                samples =
+                    listOf(
+                        RouteForecastSample(RouteForecastSamplePoint.LiveNow, 28.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastMidpoint, 20.minutes),
+                    ),
+                minDelay = 5.minutes,
+                maxDelay = 10.minutes,
+            )
+
+        assertNotNull(decision)
+        assertEquals(24.minutes, decision.dynamicTarget)
+        assertEquals(5.minutes, decision.nextDelay)
+    }
+
+    @Test
     fun incompleteScanUsesMaxDelayEvenWhenTargetGapIsSmaller() {
         val decision =
             routeForecastDecision(

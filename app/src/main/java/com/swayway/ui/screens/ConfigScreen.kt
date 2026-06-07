@@ -86,16 +86,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.swayway.R
 import com.swayway.api.google.LatLng
+import com.swayway.domain.ACTIVATION_RADIUS_MAX_METERS
+import com.swayway.domain.ACTIVATION_RADIUS_MIN_METERS
 import com.swayway.domain.ACTIVATION_RADIUS_STEP_METERS
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
 import com.swayway.domain.DirectionTestResult
 import com.swayway.domain.Location
 import com.swayway.domain.LocationTarget
-import com.swayway.domain.MAX_ACTIVATION_RADIUS_METERS
-import com.swayway.domain.MAX_CHECK_INTERVAL_MINUTES
-import com.swayway.domain.MIN_ACTIVATION_RADIUS_METERS
-import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
+import com.swayway.domain.MAX_CHECK_INTERVAL_LOWER_BOUND_MINUTES
+import com.swayway.domain.MAX_CHECK_INTERVAL_UPPER_BOUND_MINUTES
+import com.swayway.domain.MIN_CHECK_INTERVAL_LOWER_BOUND_MINUTES
+import com.swayway.domain.MIN_CHECK_INTERVAL_UPPER_BOUND_MINUTES
 import com.swayway.domain.TimeWindow
 import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.domain.formatSampleDuration
@@ -330,8 +332,8 @@ private fun AdvancedSection(
 
     val activationRadiusMeters =
         config.activationRadiusMeters.coerceIn(
-            MIN_ACTIVATION_RADIUS_METERS,
-            MAX_ACTIVATION_RADIUS_METERS,
+            ACTIVATION_RADIUS_MIN_METERS,
+            ACTIVATION_RADIUS_MAX_METERS,
         )
     SettingHeader(
         icon = Icons.Rounded.Map,
@@ -357,28 +359,28 @@ private fun AdvancedSection(
         // 2000 m floor still gives a little room for GPS jitter and office
         // campuses. 5000 m ceiling — beyond that the gate provides no useful
         // API-quota savings. 5 intermediate steps × 500 m = 7 positions.
-        valueRange = MIN_ACTIVATION_RADIUS_METERS..MAX_ACTIVATION_RADIUS_METERS,
+        valueRange = ACTIVATION_RADIUS_MIN_METERS..ACTIVATION_RADIUS_MAX_METERS,
         steps = 5,
     )
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    val checkIntervalMinutes =
-        config.checkIntervalMinutes.coerceIn(
-            MIN_CHECK_INTERVAL_MINUTES,
-            MAX_CHECK_INTERVAL_MINUTES,
-        )
-    SettingHeader(
-        icon = Icons.Rounded.Timer,
-        label = stringResource(R.string.max_check_interval_slider_label, checkIntervalMinutes),
-        infoTitle = stringResource(R.string.adaptive_sampling_info_title),
-        infoBody = stringResource(R.string.adaptive_sampling_info_body),
+    CheckIntervalSlider(
+        labelRes = R.string.min_check_interval_slider_label,
+        value = config.minCheckIntervalMinutes,
+        lowerBound = MIN_CHECK_INTERVAL_LOWER_BOUND_MINUTES,
+        upperBound = MIN_CHECK_INTERVAL_UPPER_BOUND_MINUTES,
+        onValueChange = { onConfigChanged(config.copy(minCheckIntervalMinutes = it)) },
     )
-    Slider(
-        value = checkIntervalMinutes.toFloat(),
-        onValueChange = { onConfigChanged(config.copy(checkIntervalMinutes = it.toInt())) },
-        valueRange = MIN_CHECK_INTERVAL_MINUTES.toFloat()..MAX_CHECK_INTERVAL_MINUTES.toFloat(),
-        steps = 18,
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    CheckIntervalSlider(
+        labelRes = R.string.max_check_interval_slider_label,
+        value = config.checkIntervalMinutes,
+        lowerBound = MAX_CHECK_INTERVAL_LOWER_BOUND_MINUTES,
+        upperBound = MAX_CHECK_INTERVAL_UPPER_BOUND_MINUTES,
+        onValueChange = { onConfigChanged(config.copy(checkIntervalMinutes = it)) },
     )
 
     Spacer(modifier = Modifier.height(24.dp))
@@ -391,6 +393,37 @@ private fun AdvancedSection(
         testStatus = testStatus,
         onRunDirectionTest = onRunDirectionTest,
         onDismissTestStatus = onDismissTestStatus,
+    )
+}
+
+/**
+ * One adaptive-sampling interval slider (min or max). Both share the same
+ * Timer header + Adaptive-sampling info dialog and differ only in label,
+ * bounds, and which config field they write — so the slider lives here once
+ * and each interval is a call site. [value] is coerced into [[lowerBound],
+ * [upperBound]] for display; the caller persists the raw slider value and the
+ * domain ([AppConfig.minCheckDelay]/[AppConfig.maxCheckDelay]) re-coerces.
+ */
+@Composable
+private fun CheckIntervalSlider(
+    labelRes: Int,
+    value: Int,
+    lowerBound: Int,
+    upperBound: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    val coerced = value.coerceIn(lowerBound, upperBound)
+    SettingHeader(
+        icon = Icons.Rounded.Timer,
+        label = stringResource(labelRes, coerced),
+        infoTitle = stringResource(R.string.adaptive_sampling_info_title),
+        infoBody = stringResource(R.string.adaptive_sampling_info_body),
+    )
+    Slider(
+        value = coerced.toFloat(),
+        onValueChange = { onValueChange(it.toInt()) },
+        valueRange = lowerBound.toFloat()..upperBound.toFloat(),
+        steps = upperBound - lowerBound - 1,
     )
 }
 

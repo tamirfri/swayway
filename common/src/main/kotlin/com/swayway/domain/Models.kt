@@ -59,14 +59,17 @@ data class TimeWindow(
  */
 enum class Direction { HomeToWork, WorkToHome }
 
-const val MIN_ACTIVATION_RADIUS_METERS: Float = 2000f
-const val MAX_ACTIVATION_RADIUS_METERS: Float = 5000f
+const val ACTIVATION_RADIUS_MIN_METERS: Float = 2000f
+const val ACTIVATION_RADIUS_MAX_METERS: Float = 5000f
 const val ACTIVATION_RADIUS_STEP_METERS: Float = 500f
-const val DEFAULT_ACTIVATION_RADIUS_METERS: Float = 3000f
-const val MIN_CHECK_INTERVAL_MINUTES: Int = 1
-const val MAX_CHECK_INTERVAL_MINUTES: Int = 20
-const val DEFAULT_CHECK_INTERVAL_MINUTES: Int = 10
-const val DEFAULT_ALERT_THRESHOLD_MINUTES: Int = 30
+const val ACTIVATION_RADIUS_DEFAULT_METERS: Float = 3000f
+const val MIN_CHECK_INTERVAL_LOWER_BOUND_MINUTES: Int = 1
+const val MIN_CHECK_INTERVAL_UPPER_BOUND_MINUTES: Int = 5
+const val MIN_CHECK_INTERVAL_DEFAULT_MINUTES: Int = 1
+const val MAX_CHECK_INTERVAL_LOWER_BOUND_MINUTES: Int = MIN_CHECK_INTERVAL_UPPER_BOUND_MINUTES
+const val MAX_CHECK_INTERVAL_UPPER_BOUND_MINUTES: Int = 20
+const val MAX_CHECK_INTERVAL_DEFAULT_MINUTES: Int = 10
+const val LEGACY_DURATION_TARGET_DEFAULT_MINUTES: Int = 30
 
 /**
  * User-owned config. Every field here is set or modified by a UI surface
@@ -84,16 +87,17 @@ data class AppConfig(
     // outside this radius, the worker skips the Routes call. 3000m default
     // matches a comfortable "I'm in the neighborhood" threshold;
     // ConfigScreen exposes 2000-5000m.
-    val activationRadiusMeters: Float = DEFAULT_ACTIVATION_RADIUS_METERS,
-    val checkIntervalMinutes: Int = DEFAULT_CHECK_INTERVAL_MINUTES,
+    val activationRadiusMeters: Float = ACTIVATION_RADIUS_DEFAULT_METERS,
+    val minCheckIntervalMinutes: Int = MIN_CHECK_INTERVAL_DEFAULT_MINUTES,
+    val checkIntervalMinutes: Int = MAX_CHECK_INTERVAL_DEFAULT_MINUTES,
     val isMonitoringEnabled: Boolean = false,
     val telegramChatId: String? = null,
     // Compatibility-only fixed duration targets. Older persisted blobs used
     // one alertThresholdMinutes field; AppConfigJson migrates that value into
     // both direction slots on read. Runtime alerting now uses forecast-based
     // dynamic targets instead of these fields.
-    val homeToWorkDurationTargetMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
-    val workToHomeDurationTargetMinutes: Int = DEFAULT_ALERT_THRESHOLD_MINUTES,
+    val homeToWorkDurationTargetMinutes: Int = LEGACY_DURATION_TARGET_DEFAULT_MINUTES,
+    val workToHomeDurationTargetMinutes: Int = LEGACY_DURATION_TARGET_DEFAULT_MINUTES,
     // Watch-window config (brief §7.1). Each direction owns its weekdays and
     // time range. Defaults mirror the brief: Sun-Thu, 08-11 home->work,
     // 16-20 work->home.
@@ -116,12 +120,25 @@ internal fun AppConfig.windowFor(direction: Direction): TimeWindow? =
     }
 
 /**
- * The upper bound on the gap between two route checks — the user-configured
- * "Max Check Interval", floored at [MIN_CHECK_INTERVAL_MINUTES]. The worker
- * backs off to this when forecast data is missing or the route is already
- * good enough; the dashboard uses it to project the next sample time.
+ * The lower bound on organic adaptive checks — the user-configured
+ * "Min Check Interval". When the live route is above the dynamic target by a
+ * tiny amount, the worker still waits at least this long before trying again.
  */
-fun AppConfig.maxCheckDelay(): Duration = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes
+fun AppConfig.minCheckDelay(): Duration =
+    minCheckIntervalMinutes
+        .coerceIn(MIN_CHECK_INTERVAL_LOWER_BOUND_MINUTES, MIN_CHECK_INTERVAL_UPPER_BOUND_MINUTES)
+        .minutes
+
+/**
+ * The upper bound on the gap between two route checks — the user-configured
+ * "Max Check Interval". The worker backs off to this when forecast data is
+ * missing or the route is already good enough; the dashboard uses it to
+ * project the next sample time.
+ */
+fun AppConfig.maxCheckDelay(): Duration =
+    checkIntervalMinutes
+        .coerceIn(MAX_CHECK_INTERVAL_LOWER_BOUND_MINUTES, MAX_CHECK_INTERVAL_UPPER_BOUND_MINUTES)
+        .minutes
 
 /**
  * Worker-owned bookkeeping persisted in its own DataStore. Split off from

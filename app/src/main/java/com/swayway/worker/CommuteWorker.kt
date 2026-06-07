@@ -33,6 +33,7 @@ import com.swayway.domain.errorLog
 import com.swayway.domain.haversineDistanceMeters
 import com.swayway.domain.isWithinRadius
 import com.swayway.domain.maxCheckDelay
+import com.swayway.domain.minCheckDelay
 import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.routeForecastDecision
 import com.swayway.domain.routeForecastDepartures
@@ -234,21 +235,25 @@ class CommuteWorker(
         // Refinement depends on the live + window-end durations gathered above,
         // so it must run after the first pass; a null departure means it was
         // never scheduled (and so is not a miss).
-        val priorSamples = listOf(liveSample) + firstPass.filterNotNull().filter { it.duration != null }
+        val usableFirstPass = firstPass.mapNotNull { it?.takeIf { sample -> sample.duration != null } }
+        val priorSamples = listOf(liveSample) + usableFirstPass
         val refinementDeparture =
             routeForecastRefinementDeparture(now = now, windowEnd = windowEnd, samples = priorSamples)
-        val refinement = refinementDeparture?.let { fetchForecast(it) }
+        val usableRefinement = refinementDeparture?.let { fetchForecast(it) }?.takeIf { it.duration != null }
 
         // The scan is complete iff every forecast fetch we issued came back with
         // a usable duration; a single miss backs the next check off to the upper
-        // interval (see routeForecastDecision).
+        // interval (see routeForecastDecision). A first-pass miss shrinks the
+        // usable set below the attempt count; a scheduled refinement that came
+        // back unusable is also a miss.
         val scanComplete =
-            firstPass.all { it?.duration != null } &&
-                (refinementDeparture == null || refinement?.duration != null)
+            usableFirstPass.size == firstPass.size &&
+                (refinementDeparture == null || usableRefinement != null)
 
         val forecastDecision =
             routeForecastDecision(
-                samples = priorSamples + listOfNotNull(refinement?.takeIf { it.duration != null }),
+                samples = priorSamples + listOfNotNull(usableRefinement),
+                minDelay = config.minCheckDelay(),
                 maxDelay = config.maxCheckDelay(),
                 scanComplete = scanComplete,
                 dry = liveCheck.staticDurationSeconds?.seconds,
@@ -438,10 +443,9 @@ class CommuteWorker(
      * window-start cadence used when off-day or off-hours.
      */
     private fun scheduleAtCheckInterval(config: AppConfig) {
-        val minutes = config.checkIntervalMinutes.toLong().coerceAtLeast(1)
         val nextRequest =
             OneTimeWorkRequestBuilder<CommuteWorker>()
-                .setInitialDelay(minutes, TimeUnit.MINUTES)
+                .setInitialDelay(config.maxCheckDelay().inWholeMinutes, TimeUnit.MINUTES)
                 .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             UNIQUE_WORK_NAME,

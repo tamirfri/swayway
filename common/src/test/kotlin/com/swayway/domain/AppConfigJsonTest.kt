@@ -18,6 +18,7 @@ class AppConfigJsonTest {
                 homeLocation = Location(32.0, 34.0, "Home"),
                 workLocation = Location(32.1, 34.1, "Work"),
                 activationRadiusMeters = 2500f,
+                minCheckIntervalMinutes = 3,
                 checkIntervalMinutes = 15,
                 isMonitoringEnabled = true,
                 telegramChatId = "89317086",
@@ -92,6 +93,7 @@ class AppConfigJsonTest {
         // and lastAlertAtEpochMillis → moved to WorkerState entirely) hit the
         // same unknown-key path; new-schema fields get defaults.
         assertEquals(AppConfig().activationRadiusMeters, decoded.activationRadiusMeters)
+        assertEquals(AppConfig().minCheckIntervalMinutes, decoded.minCheckIntervalMinutes)
         assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)
         assertEquals(AppConfig().workToHomeWeekdays, decoded.workToHomeWeekdays)
         assertEquals(30, decoded.homeToWorkDurationTargetMinutes)
@@ -126,6 +128,7 @@ class AppConfigJsonTest {
 
         val decoded = AppConfigJson.decode(v0Json)
         assertEquals(Location(1.0, 2.0, "X"), decoded.homeLocation)
+        assertEquals(AppConfig().minCheckIntervalMinutes, decoded.minCheckIntervalMinutes)
         assertEquals(AppConfig().homeToWorkDurationTargetMinutes, decoded.homeToWorkDurationTargetMinutes)
         assertEquals(AppConfig().workToHomeDurationTargetMinutes, decoded.workToHomeDurationTargetMinutes)
         assertEquals(AppConfig().homeToWorkWeekdays, decoded.homeToWorkWeekdays)

@@ -2,11 +2,13 @@
     <string name="app_name">SwayWay</string>
 
     <!--
-      Single source of truth for the "Max Check Interval" term. Used as the
-      Config slider label and inside the Adaptive sampling info dialog. The
-      dialog body repeats the same term verbatim with HTML emphasis tags;
-      changing the term here means updating both strings below.
+      Single source of truth for the check interval terms. Used as the Config
+      slider labels and inside the Adaptive sampling info dialog. The dialog
+      body repeats the same terms verbatim with HTML emphasis tags; changing
+      either term here means updating both strings below.
     -->
+    <string name="min_check_interval_label">Min Check Interval</string>
+    <string name="min_check_interval_slider_label">Min Check Interval: %1$d min</string>
     <string name="max_check_interval_label">Max Check Interval</string>
     <string name="max_check_interval_slider_label">Max Check Interval: %1$d min</string>
 
@@ -17,9 +19,9 @@
     <string name="adaptive_sampling_info_title">Adaptive sampling</string>
     <string name="adaptive_sampling_info_body">
         <![CDATA[
-        <b><i>Max Check Interval</i></b> is the longest gap SwayWay will wait between two route checks. Inside a <b>watch window</b>, SwayWay samples the route now, midway to the window end, at the window end, then one extra point inside the better-looking half. It estimates the best remaining duration, adds a small tolerance, then uses that as today\'s go-out target:<br/>
+        <b><i>Min Check Interval</i></b> is the shortest gap SwayWay will wait between two adaptive route checks. <b><i>Max Check Interval</i></b> is the longest gap. Inside a <b>watch window</b>, SwayWay samples the route now, midway to the window end, at the window end, then one extra point inside the better-looking half. It estimates the best remaining duration, adds a small tolerance, then uses that as today\'s go-out target:<br/>
         • If the live route is already at or below that target, or the forecast is unavailable, it waits the full <b><i>Max Check Interval</i></b>.<br/>
-        • If traffic is above the target, it checks sooner — around when the route could cross back, clamped between 1 minute and <b><i>Max Check Interval</i></b>.<br/>
+        • If traffic is above the target, it checks sooner — around when the route could cross back, clamped between <b><i>Min Check Interval</i></b> and <b><i>Max Check Interval</i></b>.<br/>
         Outside watch windows, it sleeps until the next window.
         ]]>
     </string>

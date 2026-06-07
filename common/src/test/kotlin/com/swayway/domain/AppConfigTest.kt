@@ -11,10 +11,11 @@ class AppConfigTest {
     @Test
     fun defaultsMatchFirstRunTuning() {
         val config = AppConfig()
-        assertEquals(DEFAULT_ACTIVATION_RADIUS_METERS, config.activationRadiusMeters)
-        assertEquals(DEFAULT_CHECK_INTERVAL_MINUTES, config.checkIntervalMinutes)
-        assertEquals(DEFAULT_ALERT_THRESHOLD_MINUTES, config.homeToWorkDurationTargetMinutes)
-        assertEquals(DEFAULT_ALERT_THRESHOLD_MINUTES, config.workToHomeDurationTargetMinutes)
+        assertEquals(ACTIVATION_RADIUS_DEFAULT_METERS, config.activationRadiusMeters)
+        assertEquals(MIN_CHECK_INTERVAL_DEFAULT_MINUTES, config.minCheckIntervalMinutes)
+        assertEquals(MAX_CHECK_INTERVAL_DEFAULT_MINUTES, config.checkIntervalMinutes)
+        assertEquals(LEGACY_DURATION_TARGET_DEFAULT_MINUTES, config.homeToWorkDurationTargetMinutes)
+        assertEquals(LEGACY_DURATION_TARGET_DEFAULT_MINUTES, config.workToHomeDurationTargetMinutes)
     }
 
     @Test
@@ -23,8 +24,32 @@ class AppConfigTest {
             AppConfig(
                 homeLocation = Location(10.0, 20.0, "Home"),
                 activationRadiusMeters = 150f,
+                minCheckIntervalMinutes = 2,
             )
         assertEquals(config, Json.decodeFromString(Json.encodeToString(config)))
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        // minInterval | maxInterval | expectedMin | expectedMax
+        "0,  1, 1,  5",
+        "3, 10, 3, 10",
+        "9, 99, 5, 20",
+    )
+    fun checkIntervalBoundsAreCoerced(
+        minCheckIntervalMinutes: Int,
+        checkIntervalMinutes: Int,
+        expectedMinMinutes: Int,
+        expectedMaxMinutes: Int,
+    ) {
+        val config =
+            AppConfig(
+                minCheckIntervalMinutes = minCheckIntervalMinutes,
+                checkIntervalMinutes = checkIntervalMinutes,
+            )
+
+        assertEquals(expectedMinMinutes.toLong(), config.minCheckDelay().inWholeMinutes)
+        assertEquals(expectedMaxMinutes.toLong(), config.maxCheckDelay().inWholeMinutes)
     }
 
     @ParameterizedTest

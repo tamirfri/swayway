@@ -93,7 +93,7 @@ Never check secrets, `local.properties`, or generated JSONL exports into git.
 
 ## Sources of truth
 
-1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time), upper check interval, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with per-direction weekdays, time windows, and compatibility-only duration target fields for old JSON blobs; runtime alerting derives its target from forecast samples. Per-direction adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
+1. **App DataStore** — Home/work coordinates, geofence radius, per-direction commute rule slots (`home_to_work`, `work_to_home`: weekdays, start/end time), minimum and upper check intervals, selected Telegram chat ID, bot display metadata, raw-research-capture toggle, silent-Telegram-log toggle, non-secret setup state. *Today this is a single flat `AppConfig` with global adaptive bounds, per-direction weekdays, time windows, and compatibility-only duration target fields for old JSON blobs; runtime alerting derives its target from forecast samples. Per-direction adaptive bounds, cooldowns, and alert channels are design intent, not yet shipped.*
 2. **Android Keystore-backed encrypted storage** — Google Routes API key, Telegram bot token, any other user-provided secret.
 3. **Android geofence state** — Gates whether the app checks a rule. Local fact only; never sent to a SwayWay backend (none exists).
 4. **Google Routes response** — A live route fact for one request. Not workflow state.
@@ -183,7 +183,7 @@ Defaults are first-run seed data only:
 
 The two directions are independent. Configuring weekdays on one direction only, the other only, both, or neither is supported. Clearing all weekdays for a direction disables it.
 
-Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, upper check interval, raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID. Compatibility-only duration target fields remain in `AppConfig` for old JSON reads/writes but are not exposed in Settings or used for alert decisions.
+Configurable fields: home/work coordinates, geofence radius, per-direction enabled weekdays, per-direction start/end time, minimum and upper check intervals, raw research capture toggle, silent route logs toggle, Google Routes API key, Telegram bot token, Telegram chat ID. Compatibility-only duration target fields remain in `AppConfig` for old JSON reads/writes but are not exposed in Settings or used for alert decisions.
 
 ## Route research capture and export
 

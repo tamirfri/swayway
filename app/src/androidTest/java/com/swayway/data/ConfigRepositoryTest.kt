@@ -31,16 +31,16 @@ class ConfigRepositoryTest {
             configRepository.updateConfig(AppConfig())
         }
 
-    @ParameterizedTest(name = "[{index}] hasHome={1} hasWork={5} chat={9} monitoring={8}")
+    @ParameterizedTest(name = "[{index}] home={2} work={5} chat={10} monitoring={9}")
     @CsvSource(
-        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | interval | monitoring | chatId       | h2wTarget | w2hTarget
+        // homeLat | homeLon | homeName | workLat | workLon | workName | radius | minInterval | maxInterval | monitoring | chatId       | h2wTarget | w2hTarget
         // Full — every nullable populated. Radius and interval at the
         // upper end of the valid UI range.
-        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 5000,  20,        true,        '123456789',   25,  35",
+        "  37.7749, -122.4194, 'San Francisco', 37.3382, -122.0838, 'Mountain View', 5000,  5,           20,          true,        '123456789',   25,  35",
         // Defaults only — every nullable null, primitives at AppConfig defaults.
-        "        ,         ,            ,        ,         ,            ,    3000,  10,        false,                 ,    30,  30",
+        "        ,         ,            ,        ,         ,            ,    3000,  1,           10,          false,                 ,    30,  30",
         // Partial — locations set, no chat ID, monitoring off. Min radius/interval.
-        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    2000,  1,         false,                 ,    30,  20",
+        "  32.0,    34.0,    'Home',    32.1,    34.1,    'Work',    2000,  1,           5,           false,                 ,    30,  20",
     )
     fun updateThenObserveYieldsTheSameConfig(
         homeLat: Double?,
@@ -50,6 +50,7 @@ class ConfigRepositoryTest {
         workLon: Double?,
         workName: String?,
         activationRadiusMeters: Float,
+        minCheckIntervalMinutes: Int,
         checkIntervalMinutes: Int,
         isMonitoringEnabled: Boolean,
         telegramChatId: String?,
@@ -61,6 +62,7 @@ class ConfigRepositoryTest {
                 homeLocation = locationOrNull(homeLat, homeLon, homeName),
                 workLocation = locationOrNull(workLat, workLon, workName),
                 activationRadiusMeters = activationRadiusMeters,
+                minCheckIntervalMinutes = minCheckIntervalMinutes,
                 checkIntervalMinutes = checkIntervalMinutes,
                 isMonitoringEnabled = isMonitoringEnabled,
                 telegramChatId = telegramChatId,
