@@ -63,6 +63,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Re-arm the commute worker after the events that break its
+             self-re-enqueuing OneTimeWork chain: device reboot (needs the
+             RECEIVE_BOOT_COMPLETED permission above) and app update/reinstall
+             (MY_PACKAGE_REPLACED). Without it, monitoring resumes only when
+             the user reopens the app. exported=true is required so the system
+             can deliver these broadcasts. -->
+        <receiver
+            android:name=".worker.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
