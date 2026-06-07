@@ -38,8 +38,8 @@ data class RouteSample(
     // New code paths always pass Direction explicitly.
     val direction: Direction = Direction.HomeToWork,
 ) {
-    val delaySeconds: Int
-        get() = staticDurationSeconds?.let { durationSeconds - it } ?: 0
+    val trafficDelaySeconds: Int?
+        get() = staticDurationSeconds?.let { maxOf(durationSeconds - it, 0) }
 
     val durationMinutes: Int
         get() = durationSeconds / 60

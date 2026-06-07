@@ -91,27 +91,4 @@ class AdaptiveSamplerTest {
             )
         }
     }
-
-    @ParameterizedTest(name = "[{index}] duration={0} threshold={1} -> {2}m")
-    @CsvSource(
-        // duration | thresholdMinutes | expectedMinutes
-        // Null/invalid Routes duration falls back to max delay.
-        "       ,     30,              10.0",
-        "broken,      30,              10.0",
-        // At or below threshold backs off to the upper limit.
-        "1500s,       30,              10.0",
-        "1800s,       30,              10.0",
-        // Fractional minutes are preserved through the string adapter.
-        "1890s,       30,               1.5",
-    )
-    fun calculatesNextDelayMinutesFromGoogleDurationStrings(
-        durationString: String?,
-        thresholdMinutes: Int,
-        expectedMinutes: Double,
-    ) {
-        assertEquals(
-            expectedMinutes,
-            sampler.calculateNextDelayMinutes(durationString, thresholdMinutes),
-        )
-    }
 }

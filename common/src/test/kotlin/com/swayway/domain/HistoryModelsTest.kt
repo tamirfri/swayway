@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HistoryModelsTest {
@@ -90,10 +91,11 @@ class HistoryModelsTest {
             )
         val withoutStaticDuration = delayed.copy(staticDurationSeconds = null)
 
-        assertEquals(300, delayed.delaySeconds)
+        assertEquals(300, delayed.trafficDelaySeconds)
         assertEquals(25, delayed.durationMinutes)
         assertEquals(42, delayed.id)
-        assertEquals(0, withoutStaticDuration.delaySeconds)
+        assertNull(withoutStaticDuration.trafficDelaySeconds)
+        assertEquals(0, delayed.copy(durationSeconds = 1_100).trafficDelaySeconds)
     }
 
     @Test

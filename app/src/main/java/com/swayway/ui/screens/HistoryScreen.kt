@@ -20,11 +20,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
@@ -110,13 +112,20 @@ fun HistoryScreen(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         ) {
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "History",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HistoryDefinitionsButton()
+                }
                 Text(
-                    text = "History",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Captured route checks and test runs.",
+                    text = "Live route checks, forecasts, and manual tests.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -217,6 +226,44 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryDefinitionsButton() {
+    var showInfo by remember { mutableStateOf(false) }
+    val infoTitle = "History terms"
+
+    IconButton(
+        onClick = { showInfo = true },
+        modifier = Modifier.size(32.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = "About $infoTitle",
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(infoTitle) },
+            text = {
+                Text(
+                    "Live route checks are automatic checks inside a watch window. They count toward " +
+                        "fastest, slowest, average, and charts.\n\n" +
+                        "Forecast samples are future route estimates used to choose the go-out target. " +
+                        "They do not count toward fastest, slowest, average, or charts.\n\n" +
+                        "Test samples are manual one-shot checks from Route settings. They verify setup " +
+                        "without waiting for a watch window.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text("Got it") }
+            },
+        )
     }
 }
 

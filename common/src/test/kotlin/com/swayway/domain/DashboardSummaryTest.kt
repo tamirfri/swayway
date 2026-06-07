@@ -7,6 +7,7 @@ import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 
 class DashboardSummaryTest {
     private val zone = ZoneId.of("Asia/Jerusalem")
@@ -47,7 +48,29 @@ class DashboardSummaryTest {
         assertEquals(fastest, summary.samples.latest)
         assertEquals(fastest, summary.samples.fastest)
         assertEquals(slowest, summary.samples.slowest)
+        assertEquals(1_261, summary.samples.averageDurationSeconds)
         assertEquals(at(dayOfWeekIso = 1, hour = 10, minute = 50), summary.nextSampleAt)
+        assertEquals(1.minutes, summary.checkInterval.minDelay)
+        assertEquals(10.minutes, summary.checkInterval.maxDelay)
+    }
+
+    @Test
+    fun intervalSummarySurfacesLatestTrafficStatistics() {
+        val now = at(dayOfWeekIso = 1, hour = 10, minute = 40)
+        val earlier = sample(at(dayOfWeekIso = 1, hour = 10, minute = 10), durationSeconds = 24 * 60)
+        val latest =
+            sample(
+                timestamp = at(dayOfWeekIso = 1, hour = 10, minute = 30),
+                durationSeconds = 28 * 60,
+                staticDurationSeconds = 20 * 60,
+            )
+
+        val summary = config.dashboardSummary(History(listOf(earlier, latest)), now)
+
+        assertEquals(latest, summary.samples.latest)
+        assertEquals(26 * 60, summary.samples.averageDurationSeconds)
+        assertEquals(20 * 60, summary.samples.latestFreeFlowSeconds)
+        assertEquals(8 * 60, summary.samples.latestTrafficDelaySeconds)
     }
 
     @Test
@@ -130,11 +153,13 @@ class DashboardSummaryTest {
     private fun sample(
         timestamp: ZonedDateTime,
         durationSeconds: Int,
+        staticDurationSeconds: Int? = null,
         direction: Direction = Direction.HomeToWork,
     ): RouteSample =
         RouteSample(
             timestamp = timestamp.toInstant().toEpochMilli(),
             durationSeconds = durationSeconds,
+            staticDurationSeconds = staticDurationSeconds,
             direction = direction,
         )
 

@@ -2,11 +2,19 @@ package com.swayway.domain
 
 import java.time.Instant
 import java.time.ZonedDateTime
+import kotlin.math.roundToInt
+import kotlin.time.Duration
 
 data class DashboardSummary(
     val interval: DashboardIntervalState,
     val samples: DashboardSampleSummary,
     val nextSampleAt: ZonedDateTime?,
+    val checkInterval: DashboardCheckInterval,
+)
+
+data class DashboardCheckInterval(
+    val minDelay: Duration,
+    val maxDelay: Duration,
 )
 
 sealed interface DashboardIntervalState {
@@ -31,6 +39,20 @@ data class DashboardSampleSummary(
     val slowest: RouteSample?,
 ) {
     val count: Int get() = samples.size
+
+    val averageDurationSeconds: Int?
+        get() =
+            samples
+                .takeIf { it.isNotEmpty() }
+                ?.let { values ->
+                    (values.sumOf { it.durationSeconds } / values.size.toDouble()).roundToInt()
+                }
+
+    val latestFreeFlowSeconds: Int?
+        get() = latest?.staticDurationSeconds
+
+    val latestTrafficDelaySeconds: Int?
+        get() = latest?.trafficDelaySeconds
 
     fun isFastest(sample: RouteSample): Boolean = sample.matchesDuration(fastest?.durationSeconds)
 
@@ -78,6 +100,7 @@ fun AppConfig.dashboardSummary(
         interval = interval,
         samples = samples,
         nextSampleAt = nextSampleAt(interval = interval, samples = samples, now = now),
+        checkInterval = DashboardCheckInterval(minDelay = minCheckDelay(), maxDelay = maxCheckDelay()),
     )
 }
 

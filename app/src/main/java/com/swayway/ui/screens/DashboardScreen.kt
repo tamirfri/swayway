@@ -3,6 +3,7 @@ package com.swayway.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.swayway.R
 import com.swayway.domain.AppConfig
+import com.swayway.domain.DashboardCheckInterval
 import com.swayway.domain.DashboardIntervalState
 import com.swayway.domain.DashboardSampleSummary
 import com.swayway.domain.DashboardSummary
@@ -268,6 +270,9 @@ private fun DashboardSummaryCard(
     monitoringEnabled: Boolean,
     latestRecorded: RouteSample?,
 ) {
+    val checkIntervalInfoTitle = stringResource(R.string.route_check_timing_info_title)
+    val checkIntervalInfoBody = AnnotatedString.fromHtml(stringResource(R.string.route_check_timing_info_body))
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -279,16 +284,25 @@ private fun DashboardSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                NextSampleValue(
+                SummaryValue(
+                    label = "Next Sample",
                     value = summary.nextSampleLabel(now, isReady, monitoringEnabled),
                     modifier = Modifier.weight(1f),
                 )
-                SummaryValue(
-                    label = summary.interval.boundaryLabel(),
-                    value = summary.interval.boundaryValue(now),
+                InfoSummaryValue(
+                    label = "Check Interval",
+                    value = summary.checkInterval.label(),
+                    infoTitle = checkIntervalInfoTitle,
+                    infoBody = checkIntervalInfoBody,
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            SummaryValue(
+                label = summary.interval.boundaryLabel(),
+                value = summary.interval.boundaryValue(now),
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(modifier = Modifier.height(16.dp))
             LastRouteSampleValue(
                 sample = latestRecorded,
@@ -306,9 +320,6 @@ private fun DashboardSummaryCard(
 @Composable
 private fun IntervalHeader(interval: DashboardIntervalState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // Clock icon, not ⓘ — interval timing is the section's subject, and a
-        // second ⓘ next to the clickable adaptive-sampling info ⓘ below would
-        // look like two equivalent buttons.
         Icon(Icons.Rounded.AccessTimeFilled, contentDescription = null)
         Spacer(modifier = Modifier.width(8.dp))
         Column {
@@ -344,6 +355,9 @@ private fun CurrentIntervalSamples(
     samples: DashboardSampleSummary,
     now: ZonedDateTime,
 ) {
+    RouteStatsHeader(count = samples.count)
+    Spacer(modifier = Modifier.height(6.dp))
+
     if (samples.count == 0) {
         Text(
             text = "No samples in this interval yet.",
@@ -353,42 +367,45 @@ private fun CurrentIntervalSamples(
         return
     }
 
-    Text(
-        text = "Current Interval Samples",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    SummaryValueRow {
         SummaryValue(
             label = "Latest",
             value = samples.latest?.durationLabel(now).orEmpty(),
             modifier = Modifier.weight(1f),
         )
         SummaryValue(
-            label = "Fastest",
-            value = samples.fastest?.durationLabel(now).orEmpty(),
+            label = "Average",
+            value = samples.averageDurationSeconds?.formatSampleDuration() ?: "Unknown",
             modifier = Modifier.weight(1f),
         )
     }
     Spacer(modifier = Modifier.height(10.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    SummaryValueRow {
+        SummaryValue(
+            label = "Fastest",
+            value = samples.fastest?.durationLabel(now).orEmpty(),
+            modifier = Modifier.weight(1f),
+        )
         SummaryValue(
             label = "Slowest",
             value = samples.slowest?.durationLabel(now).orEmpty(),
             modifier = Modifier.weight(1f),
         )
-        SummaryValue(
-            label = "Samples",
-            value = samples.count.toString(),
-            modifier = Modifier.weight(1f),
-        )
+    }
+    if (samples.latestFreeFlowSeconds != null || samples.latestTrafficDelaySeconds != null) {
+        Spacer(modifier = Modifier.height(10.dp))
+        SummaryValueRow {
+            SummaryValue(
+                label = "Free Flow",
+                value = samples.latestFreeFlowSeconds?.formatSampleDuration() ?: "Unknown",
+                modifier = Modifier.weight(1f),
+            )
+            SummaryValue(
+                label = "Traffic Delay",
+                value = samples.latestTrafficDelaySeconds?.trafficDelayLabel() ?: "Unknown",
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
     if (samples.count > 1) {
         val timeFormat = remember(now.zone) { CLOCK_FORMAT.withZone(now.zone) }
@@ -405,6 +422,55 @@ private fun CurrentIntervalSamples(
             isFastest = samples::isFastest,
             isSlowest = samples::isSlowest,
             height = 96.dp,
+        )
+    }
+}
+
+@Composable
+private fun SummaryValueRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun RouteStatsHeader(count: Int) {
+    var showInfo by remember { mutableStateOf(false) }
+    val infoTitle = "Route stats"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Current Interval Samples ($count)",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        SmallInfoButton(
+            contentDescription = "About $infoTitle",
+            onClick = { showInfo = true },
+        )
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(infoTitle) },
+            text = {
+                Text(
+                    "Current interval means the active watch window for one direction.\n\n" +
+                        "Latest, Average, Fastest, and Slowest use live samples from that interval. " +
+                        "Forecast and test checks are excluded.\n\n" +
+                        "Free Flow is Google's no-traffic duration for the latest live route. " +
+                        "Traffic Delay is the extra time above Free Flow.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text("Got it") }
+            },
         )
     }
 }
@@ -428,37 +494,27 @@ private fun LastRouteSampleValue(
 }
 
 @Composable
-private fun NextSampleValue(
+private fun InfoSummaryValue(
+    label: String,
     value: String,
+    infoTitle: String,
+    infoBody: AnnotatedString,
     modifier: Modifier = Modifier,
 ) {
     var showInfo by remember { mutableStateOf(false) }
-    val infoTitle = stringResource(R.string.adaptive_sampling_info_title)
-    val infoBody = stringResource(R.string.adaptive_sampling_info_body)
 
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Next Sample",
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            // Smaller and filled-rounded on purpose: Dashboard is read-mostly,
-            // so the ⓘ should feel secondary to the labels around it. Config's
-            // ⓘ uses the louder default size + outlined style to match its
-            // action-heavy layout — they're allowed to differ.
-            IconButton(
+            SmallInfoButton(
+                contentDescription = "About $infoTitle",
                 onClick = { showInfo = true },
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = "About $infoTitle",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            )
         }
         Text(
             text = value,
@@ -471,10 +527,28 @@ private fun NextSampleValue(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             title = { Text(infoTitle) },
-            text = { Text(AnnotatedString.fromHtml(infoBody)) },
+            text = { Text(infoBody) },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Got it") }
             },
+        )
+    }
+}
+
+@Composable
+private fun SmallInfoButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(28.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -555,6 +629,8 @@ private fun DashboardSummary.nextSampleLabel(
         else -> nextSampleAt?.relativeLabel(now) ?: "Not scheduled"
     }
 
+private fun DashboardCheckInterval.label(): String = "${minDelay.inWholeMinutes}-${maxDelay.inWholeMinutes}m"
+
 private fun DashboardIntervalState.boundaryLabel(): String =
     when (this) {
         is DashboardIntervalState.Inside -> "Current Interval Ends"
@@ -589,11 +665,29 @@ private fun RouteSample.durationLabel(now: ZonedDateTime): String = "${durationS
 
 internal fun RouteSample.lastRouteSampleLabel(now: ZonedDateTime): String =
     "${direction.spacedRouteEmojiLabel()} ${durationSeconds.formatSampleDuration()} · " +
+        lastTrafficDelayPart() +
         "${clock(now)} · ${triggerSource.dashboardLabel()}"
+
+private fun RouteSample.lastTrafficDelayPart(): String =
+    trafficDelaySeconds
+        ?.let { delay ->
+            if (delay == 0) {
+                "No traffic delay · "
+            } else {
+                "+${delay.formatSampleDuration()} traffic · "
+            }
+        }.orEmpty()
+
+private fun Int.trafficDelayLabel(): String =
+    if (this == 0) {
+        "No delay"
+    } else {
+        "+${formatSampleDuration()}"
+    }
 
 private fun TriggerSource.dashboardLabel(): String =
     when (this) {
-        TriggerSource.Interval -> "Interval"
+        TriggerSource.Interval -> "Live"
         TriggerSource.Test -> "Test"
         TriggerSource.Forecast -> "Forecast"
     }

@@ -19,7 +19,7 @@
          together so users can choose Precise vs Approximate. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Required: the worker fires on a WorkManager-driven cadence (not a UI
+    <!-- Required: the worker fires on a WorkManager-driven schedule (not a UI
          event) and reads location to gate route checks on whether the device
          is near the active direction's origin. Without "Allow all the time",
          FusedLocationProviderClient.getCurrentLocation returns null when

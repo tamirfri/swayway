@@ -24,15 +24,6 @@ class AdaptiveSampler(
 
         return rawDelay.coerceIn(minDelay, maxDelay)
     }
-
-    fun calculateNextDelayMinutes(
-        durationString: String?,
-        thresholdMinutes: Int,
-    ): Double {
-        val routeDuration = durationString?.toGoogleDurationOrNull()
-        return calculateNextDelay(routeDuration, thresholdMinutes.minutes)
-            .inWholeSeconds / 60.0
-    }
 }
 
 fun String.toGoogleDurationOrNull(): Duration? {

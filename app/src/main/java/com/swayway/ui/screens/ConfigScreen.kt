@@ -416,8 +416,8 @@ private fun CheckIntervalSlider(
     SettingHeader(
         icon = Icons.Rounded.Timer,
         label = stringResource(labelRes, coerced),
-        infoTitle = stringResource(R.string.adaptive_sampling_info_title),
-        infoBody = stringResource(R.string.adaptive_sampling_info_body),
+        infoTitle = stringResource(R.string.route_check_timing_info_title),
+        infoBody = stringResource(R.string.route_check_timing_info_body),
     )
     Slider(
         value = coerced.toFloat(),
@@ -441,7 +441,7 @@ private fun CheckIntervalSlider(
  *
  * 3. **Battery optimization opt-out**: without it, Doze and app-standby
  *    can defer "check in 15 min" requests to the next maintenance window,
- *    making the cadence unpredictable.
+ *    making route-check timing unpredictable.
  *
  * Each row reads its own state from [BackgroundAccess] on every composition
  * (cheap PackageManager call) so coming back from system Settings reflects

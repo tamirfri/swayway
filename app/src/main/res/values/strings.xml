@@ -3,7 +3,7 @@
 
     <!--
       Single source of truth for the check interval terms. Used as the Config
-      slider labels and inside the Adaptive sampling info dialog. The dialog
+      slider labels and inside the Check interval info dialog. The dialog
       body repeats the same terms verbatim with HTML emphasis tags; changing
       either term here means updating both strings below.
     -->
@@ -16,13 +16,15 @@
     <string name="activation_radius_info_title">Activation radius</string>
     <string name="activation_radius_info_body">Maximum distance from a direction\'s origin (Home for Home→Work, Work for Work→Home) at which the worker fires. Each tick checks the phone\'s precise location: outside this radius, SwayWay skips the API call and waits for the next tick. Approximate location can be too broad for this gate, so SwayWay needs Precise location.</string>
 
-    <string name="adaptive_sampling_info_title">Adaptive sampling</string>
-    <string name="adaptive_sampling_info_body">
+    <string name="route_check_timing_info_title">Check interval</string>
+    <string name="route_check_timing_info_body">
         <![CDATA[
-        <b><i>Min Check Interval</i></b> is the shortest gap SwayWay will wait between two adaptive route checks. <b><i>Max Check Interval</i></b> is the longest gap. Inside a <b>watch window</b>, SwayWay samples the route now, midway to the window end, at the window end, then one extra point inside the better-looking half. It estimates the best remaining duration, adds a small tolerance, then uses that as today\'s go-out target:<br/>
-        • If the live route is already at or below that target, or the forecast is unavailable, it waits the full <b><i>Max Check Interval</i></b>.<br/>
-        • If traffic is above the target, it checks sooner — around when the route could cross back, clamped between <b><i>Min Check Interval</i></b> and <b><i>Max Check Interval</i></b>.<br/>
-        Outside watch windows, it sleeps until the next window.
+        <b><i>Min Check Interval</i></b> is the shortest wait between automatic route checks. <b><i>Max Check Interval</i></b> is the longest wait.<br/>
+        <b><i>Next Sample</i></b> is the next automatic route check SwayWay expects to run.<br/>
+        Inside a <b>watch window</b>, SwayWay checks the live route and a few forecast times. It estimates the best remaining commute, adds a small tolerance, then uses that as today\'s go-out target:<br/>
+        • If the live route is already good enough, or a forecast is unavailable, SwayWay waits the full <b><i>Max Check Interval</i></b>.<br/>
+        • If traffic is still above the target, SwayWay checks sooner, clamped between <b><i>Min Check Interval</i></b> and <b><i>Max Check Interval</i></b>.<br/>
+        Outside watch windows, SwayWay sleeps until the next window.
         ]]>
     </string>
 </resources>

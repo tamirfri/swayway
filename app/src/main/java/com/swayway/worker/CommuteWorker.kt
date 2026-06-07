@@ -166,7 +166,7 @@ class CommuteWorker(
                 null
             }
 
-        // Keep the adaptive cadence shape: when the live duration is above
+        // Keep the adaptive timing shape: when the live duration is above
         // the dynamic go-out target, check again around when that gap could
         // disappear. Missing forecast data backs off to Max Check Interval.
         scheduleNextCheck(
@@ -439,8 +439,8 @@ class CommuteWorker(
     /**
      * Inside the watch window but outside the activation radius (or location
      * unavailable). Reschedule at the user-configured upper check interval —
-     * the same knob that bounds organic check cadence — instead of the
-     * window-start cadence used when off-day or off-hours.
+     * the same knob that bounds organic check timing — instead of the
+     * window-start timing used when off-day or off-hours.
      */
     private fun scheduleAtCheckInterval(config: AppConfig) {
         val nextRequest =

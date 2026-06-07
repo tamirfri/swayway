@@ -24,7 +24,7 @@ object ApiClientFactory {
             // Without callTimeout, OkHttp's per-stage 10s timeouts only fire on
             // inactivity — a slow trickle response can stretch a single
             // CommuteWorker.doWork() suspend across tens of seconds. Cap the
-            // entire call at 30s so the worker's adaptive cadence stays
+            // entire call at 30s so the worker's adaptive schedule stays
             // bounded even when the remote is degraded.
             .callTimeout(30, TimeUnit.SECONDS)
             .build()

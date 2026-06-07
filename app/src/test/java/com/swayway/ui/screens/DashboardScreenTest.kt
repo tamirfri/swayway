@@ -29,7 +29,7 @@ class DashboardScreenTest {
             )
 
         assertEquals(
-            "${Direction.HomeToWork.spacedRouteEmojiLabel()} 25.0m · 08:42 · Interval",
+            "${Direction.HomeToWork.spacedRouteEmojiLabel()} 25.0m · 08:42 · Live",
             sample.lastRouteSampleLabel(now),
         )
     }
