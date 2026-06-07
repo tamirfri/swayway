@@ -60,6 +60,7 @@ import com.swayway.domain.SetupRequirement
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.dashboardSummary
 import com.swayway.domain.formatSampleDuration
+import com.swayway.domain.isObserved
 import com.swayway.domain.missingSetupRequirements
 import com.swayway.domain.spacedRouteEmojiLabel
 import kotlinx.coroutines.delay
@@ -80,7 +81,7 @@ fun DashboardScreen(
     val lastSample =
         remember(history) {
             history.samples
-                .filter { it.triggerSource == TriggerSource.Interval }
+                .filter { it.isObserved }
                 .maxByOrNull { it.timestamp }
         }
     val missingItems = remember(config, secrets) { config.missingSetupRequirements(secrets) }

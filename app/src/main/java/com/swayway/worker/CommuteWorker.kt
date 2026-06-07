@@ -20,7 +20,6 @@ import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Direction
-import com.swayway.domain.MIN_CHECK_INTERVAL_MINUTES
 import com.swayway.domain.RouteForecastDecision
 import com.swayway.domain.RouteForecastDeparture
 import com.swayway.domain.RouteForecastSample
@@ -33,6 +32,7 @@ import com.swayway.domain.alertDecision
 import com.swayway.domain.errorLog
 import com.swayway.domain.haversineDistanceMeters
 import com.swayway.domain.isWithinRadius
+import com.swayway.domain.maxCheckDelay
 import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.routeForecastDecision
 import com.swayway.domain.routeForecastDepartures
@@ -46,7 +46,7 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class CommuteWorker(
     appContext: Context,
@@ -193,105 +193,77 @@ class CommuteWorker(
                 Direction.WorkToHome -> work to home
             }
         val departures = routeForecastDepartures(now = now, windowEnd = windowEnd)
-        val expectedForecastPoints =
-            departures
-                .filter { it.point != RouteForecastSamplePoint.LiveNow }
-                .mapTo(mutableSetOf()) { it.point }
-        val liveDeparture = departures.single { it.point == RouteForecastSamplePoint.LiveNow }
+        // LiveNow always carries a null departureTime (Google defaults to now),
+        // so query it directly rather than threading the departure through.
         val liveCheck =
             fetchRouteSample(
                 googleKey = googleKey,
                 origin = origin,
                 destination = destination,
-                departureTime = liveDeparture.departureTime,
+                departureTime = null,
             )
         Log.d(TAG, "Route ${direction.name} live duration: ${liveCheck.durationString}")
 
-        val forecastSamples =
-            mutableListOf(
-                RouteForecastSample(
-                    point = RouteForecastSamplePoint.LiveNow,
-                    duration = liveCheck.parsedDuration,
-                ),
-            )
+        // No parseable live duration means no usable tick: archive nothing,
+        // skip the (billed) forecast calls, and let the caller back off.
+        val liveDuration = liveCheck.parsedDuration ?: return null
+        archiveRouteSample(
+            check = liveCheck,
+            timestamp = System.currentTimeMillis(),
+            origin = origin,
+            destination = destination,
+            triggerSource = TriggerSource.Interval,
+            direction = direction,
+        )
 
-        if (liveCheck.durationSeconds != null) {
-            archiveRouteSample(
-                check = liveCheck,
-                timestamp = System.currentTimeMillis(),
-                origin = origin,
-                destination = destination,
-                triggerSource = TriggerSource.Interval,
-                direction = direction,
-            )
-        }
-        if (liveCheck.parsedDuration == null) return null
+        val forecastSamples = mutableListOf(RouteForecastSample(RouteForecastSamplePoint.LiveNow, liveDuration))
+        // The scan is complete iff every forecast departure we attempt comes
+        // back with a usable duration; a single miss backs the next check off
+        // to the upper interval (see routeForecastDecision).
+        var scanComplete = true
 
-        departures
-            .filter { it.point != RouteForecastSamplePoint.LiveNow }
-            .forEach { departure ->
+        suspend fun runForecast(departure: RouteForecastDeparture) {
+            val sample =
                 fetchAndArchiveForecastSample(
                     googleKey = googleKey,
                     origin = origin,
                     destination = destination,
                     direction = direction,
                     departure = departure,
-                )?.let { sample -> forecastSamples += sample }
-            }
-
-        val refinementDeparture =
-            routeForecastRefinementDeparture(
-                now = now,
-                windowEnd = windowEnd,
-                samples = forecastSamples,
-            )
-        if (refinementDeparture != null) {
-            expectedForecastPoints += refinementDeparture.point
+                )
+            if (sample?.duration == null) scanComplete = false else forecastSamples += sample
         }
 
-        refinementDeparture?.let { departure ->
-            fetchAndArchiveForecastSample(
-                googleKey = googleKey,
-                origin = origin,
-                destination = destination,
-                direction = direction,
-                departure = departure,
-            )?.let { sample -> forecastSamples += sample }
-        }
-
-        val successfulForecastPoints =
-            forecastSamples
-                .filter { it.point != RouteForecastSamplePoint.LiveNow && it.duration != null }
-                .mapTo(mutableSetOf()) { it.point }
-        val scanComplete = expectedForecastPoints.all { it in successfulForecastPoints }
+        departures.filter { it.point != RouteForecastSamplePoint.LiveNow }.forEach { runForecast(it) }
+        // Refinement depends on the live + window-end durations gathered above,
+        // so it must run after the first forecast pass.
+        routeForecastRefinementDeparture(now = now, windowEnd = windowEnd, samples = forecastSamples)
+            ?.let { runForecast(it) }
 
         val forecastDecision =
             routeForecastDecision(
                 samples = forecastSamples,
                 maxDelay = config.maxCheckDelay(),
                 scanComplete = scanComplete,
+                dry = liveCheck.staticDurationSeconds?.seconds,
             )
 
-        if (liveCheck.durationSeconds != null) {
-            // Read fresh worker state for the loud-once gate. Reading right
-            // before the decision (rather than at doWork() start) avoids any
-            // window where two ticks both think they're "first of window".
-            val workerState = workerStateRepository.stateFlow.first()
-            sendLog(
-                decision =
-                    config.alertDecision(
-                        direction = direction,
-                        durationSeconds = liveCheck.durationSeconds,
-                        dynamicTargetSeconds = forecastDecision?.dynamicTarget?.ceilWholeSeconds(),
-                        estimatedMinimumSeconds = forecastDecision?.estimatedMinimumDuration?.ceilWholeSeconds(),
-                        toleranceSeconds = forecastDecision?.tolerance?.ceilWholeSeconds(),
-                        now = now,
-                        workerState = workerState,
-                    ),
-                nowEpochMillis = now.toInstant().toEpochMilli(),
-                telegramToken = telegramToken,
-            )
-        }
+        // Read fresh worker state for the loud-once gate. Reading right
+        // before the decision (rather than at doWork() start) avoids any
+        // window where two ticks both think they're "first of window".
+        val workerState = workerStateRepository.stateFlow.first()
+        sendLog(
+            decision =
+                config.alertDecision(
+                    direction = direction,
+                    durationSeconds = liveCheck.durationSeconds,
+                    forecast = forecastDecision,
+                    now = now,
+                    workerState = workerState,
+                ),
+            nowEpochMillis = now.toInstant().toEpochMilli(),
+            telegramToken = telegramToken,
+        )
 
         return forecastDecision
     }
@@ -519,12 +491,3 @@ private data class RouteCheckSample(
     val staticDurationSeconds: Int?,
     val distanceMeters: Int?,
 )
-
-private fun AppConfig.maxCheckDelay(): Duration = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes
-
-private fun Duration.ceilWholeSeconds(): Int =
-    ((inWholeMilliseconds + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND)
-        .coerceAtMost(Int.MAX_VALUE.toLong())
-        .toInt()
-
-private const val MILLIS_PER_SECOND = 1_000L

@@ -37,6 +37,10 @@ sealed interface AlertDecision {
  * @param durationSeconds parsed Routes API duration; null if the API call
  *   failed or returned nothing parseable. We still need the [now] in case the
  *   caller wants to log the failure separately via [errorLog].
+ * @param forecast the tick's forecast-derived target, or null when the
+ *   forecast scan produced nothing usable. Passing the whole decision keeps
+ *   its "best / go-out / tolerance" fields together — they're present or
+ *   absent as a unit, never independently.
  * @param now wall-clock timestamp the worker is sampling at, in the user's
  *   local zone — used for the message timestamp and to find today's window
  *   start (the boundary for "first loud message of this window").
@@ -44,16 +48,15 @@ sealed interface AlertDecision {
 fun AppConfig.alertDecision(
     direction: Direction,
     durationSeconds: Int?,
-    dynamicTargetSeconds: Int?,
-    estimatedMinimumSeconds: Int?,
-    toleranceSeconds: Int?,
+    forecast: RouteForecastDecision?,
     now: ZonedDateTime,
     workerState: WorkerState = WorkerState(),
 ): AlertDecision {
     val chatId = telegramChatId
     if (chatId.isNullOrBlank() || durationSeconds == null) return AlertDecision.Skip
 
-    val belowTarget = dynamicTargetSeconds?.let { durationSeconds <= it } == true
+    val dynamicTargetSeconds = forecast?.dynamicTarget?.ceilWholeSeconds()
+    val belowTarget = dynamicTargetSeconds != null && durationSeconds <= dynamicTargetSeconds
     val firstLoudOfWindow =
         belowTarget && !alreadyLoudInTodaysWindow(direction = direction, now = now, workerState = workerState)
 
@@ -63,9 +66,7 @@ fun AppConfig.alertDecision(
             formatLogLine(
                 direction = direction,
                 durationSeconds = durationSeconds,
-                dynamicTargetSeconds = dynamicTargetSeconds,
-                estimatedMinimumSeconds = estimatedMinimumSeconds,
-                toleranceSeconds = toleranceSeconds,
+                forecast = forecast,
                 belowTarget = belowTarget,
                 now = now,
             ),
@@ -96,21 +97,19 @@ fun AppConfig.errorLog(
 private fun formatLogLine(
     direction: Direction,
     durationSeconds: Int,
-    dynamicTargetSeconds: Int?,
-    estimatedMinimumSeconds: Int?,
-    toleranceSeconds: Int?,
+    forecast: RouteForecastDecision?,
     belowTarget: Boolean,
     now: ZonedDateTime,
 ): String {
     val arrow = direction.compactRouteEmojiLabel()
     val status = if (belowTarget) "✅" else "⚠️"
-    if (dynamicTargetSeconds == null || estimatedMinimumSeconds == null || toleranceSeconds == null) {
+    if (forecast == null) {
         return "$arrow ${durationSeconds.formatSampleDuration()} (forecast unavailable) $status ${formatHHmm(now)}"
     }
     return "$arrow ${durationSeconds.formatSampleDuration()} " +
-        "(best ${estimatedMinimumSeconds.formatSampleDuration()}, " +
-        "go-out ${dynamicTargetSeconds.formatSampleDuration()}, " +
-        "+${toleranceSeconds.formatSampleDuration()}) $status ${formatHHmm(now)}"
+        "(best ${forecast.estimatedMinimumDuration.ceilWholeSeconds().formatSampleDuration()}, " +
+        "go-out ${forecast.dynamicTarget.ceilWholeSeconds().formatSampleDuration()}, " +
+        "+${forecast.tolerance.ceilWholeSeconds().formatSampleDuration()}) $status ${formatHHmm(now)}"
 }
 
 // Locale.ROOT keeps Western digits even on Arabic/Persian/Hindi devices, so

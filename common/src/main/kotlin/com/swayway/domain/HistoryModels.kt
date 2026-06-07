@@ -45,6 +45,16 @@ data class RouteSample(
         get() = durationSeconds / 60
 }
 
+/**
+ * True for a live, in-window observation — the only samples that feed
+ * fastest/slowest/latest summaries and charts. Excludes [TriggerSource.Forecast]
+ * (future projections) and [TriggerSource.Test] (one-shot wiring checks). The
+ * single home for "does this sample count as a real reading?" so the history,
+ * dashboard, and summary views stay in lockstep when a new [TriggerSource] lands.
+ */
+val RouteSample.isObserved: Boolean
+    get() = triggerSource == TriggerSource.Interval
+
 @Serializable
 data class History(
     val samples: List<RouteSample> = emptyList(),
@@ -101,7 +111,7 @@ data class RouteHistoryInterval(
     val label: String,
     val samples: List<RouteSample>,
 ) {
-    val observedSamples: List<RouteSample> = samples.filter { it.triggerSource == TriggerSource.Interval }
+    val observedSamples: List<RouteSample> = samples.filter { it.isObserved }
 
     private val fastestDurationSeconds = observedSamples.minOfOrNull { it.durationSeconds }
     private val slowestDurationSeconds = observedSamples.maxOfOrNull { it.durationSeconds }

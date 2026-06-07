@@ -2,7 +2,6 @@ package com.swayway.domain
 
 import java.time.Instant
 import java.time.ZonedDateTime
-import kotlin.time.Duration.Companion.minutes
 
 data class DashboardSummary(
     val interval: DashboardIntervalState,
@@ -65,7 +64,7 @@ fun AppConfig.dashboardSummary(
                 history.samples
                     .filter { sample ->
                         sample.direction == interval.direction &&
-                            sample.triggerSource == TriggerSource.Interval &&
+                            sample.isObserved &&
                             sample.isInside(interval.startAt, interval.endAt)
                     }.toSampleSummary()
             }
@@ -153,16 +152,12 @@ private fun AppConfig.hasEndedWindowToday(now: ZonedDateTime): Boolean {
     }
 }
 
-private fun AppConfig.upperDelayMinutes(): Int = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES)
-
-private fun AppConfig.nextSampleDelay(): kotlin.time.Duration = upperDelayMinutes().minutes
-
 private fun AppConfig.nextSampleAt(
     sampleTimestamp: Long,
     now: ZonedDateTime,
 ): ZonedDateTime =
     Instant
-        .ofEpochMilli(sampleTimestamp + nextSampleDelay().inWholeMilliseconds)
+        .ofEpochMilli(sampleTimestamp + maxCheckDelay().inWholeMilliseconds)
         .atZone(now.zone)
 
 private fun RouteSample.isInside(

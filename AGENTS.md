@@ -58,12 +58,16 @@ There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-open
 4. **Forecast target policy** (see [RouteForecastPolicy.kt](common/src/main/kotlin/com/swayway/domain/RouteForecastPolicy.kt) and [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt)):
    ```
    samples = live now (no departureTime), midpoint, window end, refinement
-   estimatedMinimum = min(successful sample durations, including live)
+   dry = live sample's staticDuration (free-flow time; shared baseline for all samples)
+   delay(s) = max(s.duration - dry, 0)
+   estimatedMinimum = dry + harmonicMean(two smallest delays)   // or min(durations) when dry is unavailable
    tolerance = min(max(5m, ceil(10% of estimatedMinimum)), 10m, ceil(20% of estimatedMinimum))
    dynamicTarget = estimatedMinimum + tolerance
    delay = liveDuration <= dynamicTarget || scanIncomplete ? maxCheckDelay : clamp(liveDuration - dynamicTarget, minCheckDelay, maxCheckDelay)
    ```
-   The refinement sample is chosen after the first three calls: compare the live duration with the window-end duration; if live is lower or equal, sample halfway between now and the midpoint, otherwise sample halfway between the midpoint and the window end. Failed future calls are skipped from estimation; if the scan is incomplete, the next delay backs off to the upper check interval. The live no-`departureTime` call is reused as both current duration and the "now" sample for minimum estimation.
+   The minimum estimate decomposes each sample into a near-constant free-flow ("dry") time plus a variable traffic delay, harmonic-means the two smallest delays (which leans toward the smaller, suiting a "best you could do" floor), and re-adds the dry time. Delays floor at zero, so a sample at or under free-flow contributes a zero delay; if either of the two smallest does, the estimate collapses to the dry time (no traffic to forecast away). The harmonic mean of two values is computed as the exact integer form `2ab/(a+b)`. When the live sample carries no `staticDuration`, the estimate falls back to the plain minimum of the sampled durations.
+
+   The refinement sample is chosen after the first three calls: compare the live duration with the window-end duration; if live is lower or equal, sample halfway between now and the midpoint, otherwise sample halfway between the midpoint and the window end. Failed future calls are skipped from estimation; if the scan is incomplete, the next delay backs off to the upper check interval. The live no-`departureTime` call is reused as both current duration and the "now" sample (carrying the dry baseline) for minimum estimation.
 5. **Legacy fixed-target adaptive formula** (still implemented by [AdaptiveSampler.kt](common/src/main/kotlin/com/swayway/domain/AdaptiveSampler.kt) as the pure delay primitive):
    ```
    delay = routeDuration <= threshold ? maxCheckDelay : clamp(routeDuration - threshold, minCheckDelay, maxCheckDelay)
@@ -161,7 +165,7 @@ Future external handoffs (the brief mentions Maps/Waze for the alert-firing path
 5. Call Google Routes for the current rule: one live call without `departureTime`, midpoint and window-end forecast calls, and one refinement forecast call when live/end forecast data is available.
 6. Capture a route research record for every successful sample. Store live rows as `TriggerSource.Interval`; store forecast rows as `TriggerSource.Forecast` with `timestamp = requested departure time`. Include raw response/error body only if raw capture is enabled.
 7. Send a silent Telegram route log if enabled and Telegram setup is complete.
-8. Estimate the window minimum from successful samples and decide locally whether the live duration is `<=` the forecast-derived dynamic target.
+8. Estimate the window minimum from successful samples (dry-decomposed harmonic mean of the two smallest traffic delays, re-added to the live free-flow time) and decide locally whether the live duration is `<=` the forecast-derived dynamic target.
 9. Fire native notification and/or Telegram based on configured channels.
 10. Send real Telegram alerts as non-silent.
 11. Suppress repeats until the next watch window unless the user resets the rule.
@@ -237,7 +241,7 @@ Behaviors that belong in `common/` tests:
 - No-op when a direction's weekdays are empty; direction independence in all four combinations.
 - Geofence-origin gating, dynamic target crossing, cooldown reset, alert-channel decisions.
 - Adaptive next-check delay clamping and fractional-minute delays.
-- Route forecast policy: sample departure selection, live sample reuse, dynamic target formula, incomplete-scan delay behavior, alert boundary.
+- Route forecast policy: sample departure selection, live sample reuse, dry-decomposed harmonic-mean minimum estimate (including the zero-delay collapse and the no-`staticDuration` fallback to plain min), dynamic target formula, incomplete-scan delay behavior, alert boundary.
 - Google Routes request validation, `departureTime` serialization, and response parsing.
 - Route research record creation; JSONL line shape.
 - Route history grouping by local day, direction, and watch window.

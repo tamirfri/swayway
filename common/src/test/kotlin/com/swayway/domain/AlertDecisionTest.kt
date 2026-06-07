@@ -11,6 +11,7 @@ import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class AlertDecisionTest {
     private val zone: ZoneId = ZoneId.of("Asia/Jerusalem")
@@ -23,15 +24,29 @@ class AlertDecisionTest {
             // homeToWorkWindow = 08:00..11:00 by default; workToHomeWindow = 16:00..20:00
         )
 
+    // alertDecision only reads dynamicTarget/estimatedMinimum/tolerance; the
+    // other fields are irrelevant to the message and loudness gate.
+    private fun forecast(
+        dynamicTargetSeconds: Int,
+        estimatedMinimumSeconds: Int = 25 * 60,
+        toleranceSeconds: Int = 5 * 60,
+    ): RouteForecastDecision =
+        RouteForecastDecision(
+            liveDuration = dynamicTargetSeconds.seconds,
+            estimatedMinimumDuration = estimatedMinimumSeconds.seconds,
+            tolerance = toleranceSeconds.seconds,
+            dynamicTarget = dynamicTargetSeconds.seconds,
+            alertWorthy = false,
+            nextDelay = 0.seconds,
+        )
+
     @Test
     fun missingChatIdSkips() {
         val decision =
             readyConfig.copy(telegramChatId = null).alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 600,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
         assertEquals(AlertDecision.Skip, decision)
@@ -43,9 +58,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = null,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
         assertEquals(AlertDecision.Skip, decision)
@@ -57,9 +70,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -79,9 +90,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60 + 7,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
 
@@ -99,9 +108,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
                 workerState = state,
             )
@@ -119,9 +126,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
                 workerState = state,
             )
@@ -135,9 +140,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 35 * 60,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -151,9 +154,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = 25 * 60,
-                dynamicTargetSeconds = null,
-                estimatedMinimumSeconds = null,
-                toleranceSeconds = null,
+                forecast = null,
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -179,9 +180,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = Direction.HomeToWork,
                 durationSeconds = durationMinutes * 60,
-                dynamicTargetSeconds = targetMinutes * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = targetMinutes * 60),
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -195,9 +194,7 @@ class AlertDecisionTest {
             readyConfig.alertDecision(
                 direction = direction,
                 durationSeconds = 25 * 60,
-                dynamicTargetSeconds = 30 * 60,
-                estimatedMinimumSeconds = 25 * 60,
-                toleranceSeconds = 5 * 60,
+                forecast = forecast(dynamicTargetSeconds = 30 * 60),
                 now = configuredAt,
             )
         assertIs<AlertDecision.Log>(decision)
@@ -259,9 +256,7 @@ class AlertDecisionTest {
                 readyConfig.alertDecision(
                     direction = Direction.HomeToWork,
                     durationSeconds = 25 * 60,
-                    dynamicTargetSeconds = 30 * 60,
-                    estimatedMinimumSeconds = 25 * 60,
-                    toleranceSeconds = 5 * 60,
+                    forecast = forecast(dynamicTargetSeconds = 30 * 60),
                     now = configuredAt,
                 )
             assertIs<AlertDecision.Log>(decision)

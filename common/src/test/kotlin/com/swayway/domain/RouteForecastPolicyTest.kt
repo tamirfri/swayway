@@ -10,6 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class RouteForecastPolicyTest {
     private val zone = ZoneId.of("Asia/Jerusalem")
@@ -48,6 +49,88 @@ class RouteForecastPolicyTest {
         assertEquals(24.minutes, decision.dynamicTarget)
         assertTrue(decision.alertWorthy)
         assertEquals(10.minutes, decision.nextDelay)
+    }
+
+    @Test
+    fun estimatesMinimumByHarmonicMeanOfTrafficDelaysOverSharedDryTime() {
+        // dry = 20m. Two smallest durations 26m, 30m → delays 6m, 10m.
+        // HM(6, 10) = 7.5m → estimate = 20 + 7.5 = 27.5m. A plain min would
+        // have used 26m; decomposing pulls the floor toward the smaller delay.
+        val decision =
+            routeForecastDecision(
+                samples =
+                    listOf(
+                        RouteForecastSample(RouteForecastSamplePoint.LiveNow, 26.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastMidpoint, 30.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastWindowEnd, 50.minutes),
+                    ),
+                maxDelay = 10.minutes,
+                dry = 20.minutes,
+            )
+
+        assertNotNull(decision)
+        assertEquals(27.minutes + 30.seconds, decision.estimatedMinimumDuration)
+    }
+
+    @Test
+    fun estimateCollapsesToDryWhenEitherSmallestSampleIsAtOrBelowDry() {
+        // dry = 20m. Two smallest durations 20m, 30m → delays 0m, 10m. A zero
+        // delay means free-flow was reachable, so the harmonic mean is 0 and
+        // the estimate is simply the dry time.
+        val decision =
+            routeForecastDecision(
+                samples =
+                    listOf(
+                        RouteForecastSample(RouteForecastSamplePoint.LiveNow, 20.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastMidpoint, 30.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastWindowEnd, 40.minutes),
+                    ),
+                maxDelay = 10.minutes,
+                dry = 20.minutes,
+            )
+
+        assertNotNull(decision)
+        assertEquals(20.minutes, decision.estimatedMinimumDuration)
+    }
+
+    @Test
+    fun estimateFloorsNegativeDelayWhenLiveBeatsFreeFlowModel() {
+        // Live 18m is under dry 20m (live beat Google's free-flow guess). Its
+        // delay floors at 0 rather than going negative; being one of the two
+        // smallest, it collapses the estimate to the dry time.
+        val decision =
+            routeForecastDecision(
+                samples =
+                    listOf(
+                        RouteForecastSample(RouteForecastSamplePoint.LiveNow, 18.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastMidpoint, 35.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastWindowEnd, 50.minutes),
+                    ),
+                maxDelay = 10.minutes,
+                dry = 20.minutes,
+            )
+
+        assertNotNull(decision)
+        assertEquals(20.minutes, decision.estimatedMinimumDuration)
+    }
+
+    @Test
+    fun estimateFallsBackToPlainMinimumWhenDryTimeUnavailable() {
+        // No staticDuration on the live sample → no dry baseline to decompose
+        // against, so the estimate is the plain smallest duration.
+        val decision =
+            routeForecastDecision(
+                samples =
+                    listOf(
+                        RouteForecastSample(RouteForecastSamplePoint.LiveNow, 26.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastMidpoint, 30.minutes),
+                        RouteForecastSample(RouteForecastSamplePoint.ForecastWindowEnd, 50.minutes),
+                    ),
+                maxDelay = 10.minutes,
+            )
+
+        assertNotNull(decision)
+        assertEquals(26.minutes, decision.estimatedMinimumDuration)
     }
 
     @Test

@@ -76,6 +76,10 @@ fun routeForecastDecision(
     maxDelay: Duration,
     minDelay: Duration = 1.minutes,
     scanComplete: Boolean = true,
+    // Free-flow ("dry") time for the route, used as the shared baseline when
+    // estimating the window minimum. A scan-level fact (one route, one
+    // free-flow time), not a per-sample one. Null falls back to a plain min.
+    dry: Duration? = null,
 ): RouteForecastDecision? {
     val liveDuration =
         samples
@@ -88,7 +92,7 @@ fun routeForecastDecision(
             .mapNotNull { it.duration }
     if (futureDurations.isEmpty()) return null
 
-    val estimatedMinimum = checkNotNull((futureDurations + liveDuration).minOrNull())
+    val estimatedMinimum = estimateWindowMinimum(durations = futureDurations + liveDuration, dry = dry)
     val tolerance = toleranceFor(estimatedMinimum)
     val dynamicTarget = estimatedMinimum + tolerance
     val alertWorthy = liveDuration <= dynamicTarget
@@ -108,6 +112,52 @@ fun routeForecastDecision(
         alertWorthy = alertWorthy,
         nextDelay = nextDelay,
     )
+}
+
+/**
+ * Estimate the window's best achievable duration from the sampled durations.
+ *
+ * Free-flow ("dry") time is near-constant across samples — same route, same
+ * distance — so all the variation lives in the traffic *delay*. We split each
+ * sample into `dry + delay`, harmonic-mean the two smallest delays, and re-add
+ * the (shared) live dry time. Harmonic mean leans toward the smaller delay,
+ * which suits a "best you could do" floor; decomposing first means the mean
+ * acts on the part that actually varies instead of being swamped by the dry term.
+ *
+ * - Delays are floored at zero: a live duration at or under free-flow (a good
+ *   day, or live beating Google's model) contributes a 0 delay rather than a
+ *   negative one that would corrupt the harmonic mean.
+ * - If either of the two smallest samples is at or below dry, both delays
+ *   collapse toward zero and the estimate is simply the dry time — there is no
+ *   traffic to forecast away.
+ * - Falls back to the plain minimum when dry time is unavailable.
+ */
+private fun estimateWindowMinimum(
+    durations: List<Duration>,
+    dry: Duration?,
+): Duration {
+    if (dry == null) return durations.min()
+
+    // durations always has >= 2 entries (caller returns when no future
+    // samples exist), so the two smallest are well-defined. harmonicMeanOfTwo
+    // floors negative delays itself, so no clamping here.
+    val (first, second) = durations.sorted()
+    return dry + harmonicMeanOfTwo(first - dry, second - dry)
+}
+
+// Harmonic mean of two delays: 2ab/(a+b), in whole milliseconds so it's exact
+// (no float reciprocals to round). Negative delays clamp to zero — a route at
+// or under free-flow has no delay to average. Zero is then absorbing: 2ab is
+// zero whenever either input is, so a single free-flow sample drives the mean
+// to zero. The only edge left to guard is a + b == 0 dividing by zero.
+private fun harmonicMeanOfTwo(
+    a: Duration,
+    b: Duration,
+): Duration {
+    val aMillis = a.coerceAtLeast(Duration.ZERO).inWholeMilliseconds
+    val bMillis = b.coerceAtLeast(Duration.ZERO).inWholeMilliseconds
+    if (aMillis + bMillis == 0L) return Duration.ZERO
+    return (2 * aMillis * bMillis / (aMillis + bMillis)).milliseconds
 }
 
 private fun toleranceFor(estimatedMinimum: Duration): Duration =

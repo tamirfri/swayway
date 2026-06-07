@@ -2,6 +2,8 @@ package com.swayway.domain
 
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 @Serializable
 data class Location(
@@ -112,6 +114,14 @@ internal fun AppConfig.windowFor(direction: Direction): TimeWindow? =
         Direction.HomeToWork -> homeToWorkWindow
         Direction.WorkToHome -> workToHomeWindow
     }
+
+/**
+ * The upper bound on the gap between two route checks — the user-configured
+ * "Max Check Interval", floored at [MIN_CHECK_INTERVAL_MINUTES]. The worker
+ * backs off to this when forecast data is missing or the route is already
+ * good enough; the dashboard uses it to project the next sample time.
+ */
+fun AppConfig.maxCheckDelay(): Duration = checkIntervalMinutes.coerceAtLeast(MIN_CHECK_INTERVAL_MINUTES).minutes
 
 /**
  * Worker-owned bookkeeping persisted in its own DataStore. Split off from
