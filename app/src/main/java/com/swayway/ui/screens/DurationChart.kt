@@ -177,6 +177,6 @@ private fun DurationChartAxisLabel(text: String) {
     )
 }
 
-internal val fastestRouteColor = Color(0xFF2E7D32)
+internal val fastestRouteColor = Color(0xFF81C784)
 internal val fastestRouteContainerColor = Color(0xFFC8E6C9)
 internal val fastestRouteContentColor = Color(0xFF1B5E20)

@@ -455,14 +455,14 @@ fun SampleItem(
             ) {
                 if (isFastest) {
                     HistoryLabel(
-                        text = "FAST",
+                        text = "FASTEST",
                         containerColor = fastestRouteContainerColor,
                         contentColor = fastestRouteContentColor,
                     )
                 }
                 if (isSlowest) {
                     HistoryLabel(
-                        text = "SLOW",
+                        text = "SLOWEST",
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     )
