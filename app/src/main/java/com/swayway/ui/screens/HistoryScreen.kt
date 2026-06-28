@@ -75,6 +75,13 @@ fun HistoryScreen(
                 .mapNotNull { it.id.takeIf { id -> id > 0 } }
                 .toSet()
         }
+    // Graph view draws one chart per interval; share a single axis across them
+    // all (the minimal minimum to the maximal maximum) so the days are visually
+    // comparable.
+    val graphAxis =
+        remember(days) {
+            durationAxis(days.flatMap { day -> day.intervals.map { it.observedSamples } })
+        }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var deleteConfirmationIds by remember { mutableStateOf(emptySet<Long>()) }
     var selectedView by rememberSaveable { mutableStateOf(HistoryViewMode.Table) }
@@ -228,6 +235,7 @@ fun HistoryScreen(
                                             isFastest = interval::isFastest,
                                             isSlowest = interval::isSlowest,
                                             modifier = Modifier.padding(bottom = 8.dp),
+                                            axis = graphAxis,
                                         )
                                     }
                                 }

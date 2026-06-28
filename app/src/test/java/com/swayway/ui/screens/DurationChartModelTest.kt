@@ -7,17 +7,67 @@ import kotlin.test.assertNull
 
 class DurationChartModelTest {
     @Test
-    fun emptySamplesHaveNoChartModel() {
-        assertNull(durationChartModel(emptyList()))
+    fun emptySampleGroupsHaveNoAxis() {
+        assertNull(durationAxis(emptyList()))
+        assertNull(durationAxis(listOf(emptyList())))
     }
 
     @Test
-    fun chartModelSortsSamplesOldestFirstAndProjectsFractions() {
+    fun singleGroupAxisAnchorsAtZeroAndKeepsAWholeTenMinuteTop() {
+        // Max is exactly 30 min, already on a 10-minute mark.
+        val axis = durationAxis(listOf(listOf(sample(1000, 1200), sample(2000, 1800))))
+
+        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+    }
+
+    @Test
+    fun singleGroupAxisRoundsTopUpToNextTenMinuteMark() {
+        // Max is 23.5 min (1410 s); the zero-anchored top rounds up to 30 min.
+        val axis = durationAxis(listOf(listOf(sample(1000, 600), sample(2000, 1410))))
+
+        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+    }
+
+    @Test
+    fun multipleGroupsAxisSpansMinimalMinimumToMaximalMaximum() {
+        val axis =
+            durationAxis(
+                listOf(
+                    listOf(sample(1000, 1500), sample(2000, 1800)),
+                    listOf(sample(3000, 1200), sample(4000, 2400)),
+                ),
+            )
+
+        assertEquals(DurationAxis(minSeconds = 1200, maxSeconds = 2400), axis)
+    }
+
+    @Test
+    fun multipleGroupsIgnoreEmptyGroupsWhenCountingForZeroAnchor() {
+        // One empty group plus one real group is still a single graph, so the
+        // axis anchors at zero rather than the lone group's minimum.
+        val axis = durationAxis(listOf(emptyList(), listOf(sample(1000, 1200), sample(2000, 1800))))
+
+        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+    }
+
+    @Test
+    fun emptySamplesHaveNoChartModel() {
+        assertNull(durationChartModel(emptyList(), DurationAxis(minSeconds = 0, maxSeconds = 1800)))
+    }
+
+    @Test
+    fun chartModelSortsSamplesOldestFirstAndProjectsAgainstAxis() {
         val older = sample(timestamp = 1000, durationSeconds = 1200)
         val middle = sample(timestamp = 2000, durationSeconds = 1500)
         val newer = sample(timestamp = 3000, durationSeconds = 1800)
 
-        val model = requireNotNull(durationChartModel(listOf(newer, older, middle)))
+        val model =
+            requireNotNull(
+                durationChartModel(
+                    listOf(newer, older, middle),
+                    DurationAxis(minSeconds = 1200, maxSeconds = 1800),
+                ),
+            )
 
         assertEquals(1000, model.minTimestamp)
         assertEquals(3000, model.maxTimestamp)
@@ -33,11 +83,30 @@ class DurationChartModelTest {
     }
 
     @Test
+    fun yFractionUsesAxisBoundsNotPerSampleExtremes() {
+        // Samples span 1200..1800 but the shared axis is 0..2400, so the points
+        // sit partway up the chart instead of filling it top to bottom.
+        val model =
+            requireNotNull(
+                durationChartModel(
+                    listOf(sample(1000, 1200), sample(2000, 1800)),
+                    DurationAxis(minSeconds = 0, maxSeconds = 2400),
+                ),
+            )
+
+        assertEquals(0.5f, model.points[0].yFraction, absoluteTolerance = 0.0001f)
+        assertEquals(0.75f, model.points[1].yFraction, absoluteTolerance = 0.0001f)
+    }
+
+    @Test
     fun equalTimestampsAreCenteredOnXAxis() {
         val first = sample(timestamp = 1000, durationSeconds = 1200)
         val second = sample(timestamp = 1000, durationSeconds = 1800)
 
-        val model = requireNotNull(durationChartModel(listOf(first, second)))
+        val model =
+            requireNotNull(
+                durationChartModel(listOf(first, second), DurationAxis(minSeconds = 1200, maxSeconds = 1800)),
+            )
 
         assertEquals(listOf(0.5f, 0.5f), model.points.map { it.xFraction })
         assertEquals(0f, model.points[0].yFraction, absoluteTolerance = 0.0001f)
@@ -45,11 +114,16 @@ class DurationChartModelTest {
     }
 
     @Test
-    fun equalDurationsAreCenteredOnYAxis() {
-        val first = sample(timestamp = 1000, durationSeconds = 1200)
-        val second = sample(timestamp = 3000, durationSeconds = 1200)
-
-        val model = requireNotNull(durationChartModel(listOf(first, second)))
+    fun collapsedAxisCentersDurationsOnYAxis() {
+        // A degenerate axis (min == max) has no span, so points fall back to the
+        // chart's vertical center rather than dividing by zero.
+        val model =
+            requireNotNull(
+                durationChartModel(
+                    listOf(sample(1000, 1200), sample(3000, 1200)),
+                    DurationAxis(minSeconds = 1200, maxSeconds = 1200),
+                ),
+            )
 
         assertEquals(0f, model.points[0].xFraction, absoluteTolerance = 0.0001f)
         assertEquals(1f, model.points[1].xFraction, absoluteTolerance = 0.0001f)

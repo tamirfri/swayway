@@ -35,8 +35,14 @@ internal fun DurationChart(
     isSlowest: (RouteSample) -> Boolean,
     modifier: Modifier = Modifier,
     height: Dp = 150.dp,
+    axis: DurationAxis? = null,
 ) {
-    val chartModel = remember(samples) { durationChartModel(samples) } ?: return
+    // A null axis means this chart stands alone, so anchor its own samples at
+    // zero; callers showing several charts together pass a shared axis instead.
+    val chartModel =
+        remember(samples, axis) {
+            (axis ?: durationAxis(listOf(samples)))?.let { durationChartModel(samples, it) }
+        } ?: return
     val startTime = timeFormat.format(Instant.ofEpochMilli(chartModel.minTimestamp))
     val endTime = timeFormat.format(Instant.ofEpochMilli(chartModel.maxTimestamp))
 
