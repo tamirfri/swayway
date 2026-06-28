@@ -61,7 +61,7 @@ There is no `backend/`, `cli/`, `client/gen/`, `openapi.json`, or `generate-open
    dry = live sample's staticDuration (free-flow time; shared baseline for all samples)
    delay(s) = max(s.duration - dry, 0)
    estimatedMinimum = dry + harmonicMean(two smallest delays)   // or min(durations) when dry is unavailable
-   tolerance = min(max(5m, ceil(10% of estimatedMinimum)), 10m, ceil(20% of estimatedMinimum))
+   tolerance = min(10m, -0.00045·m² + 0.15·m + 1 minutes)   // m = estimatedMinimum in minutes (computed in seconds)
    dynamicTarget = estimatedMinimum + tolerance
    delay = liveDuration <= dynamicTarget || scanIncomplete ? maxCheckDelay : clamp(liveDuration - dynamicTarget, minCheckDelay, maxCheckDelay)
    ```

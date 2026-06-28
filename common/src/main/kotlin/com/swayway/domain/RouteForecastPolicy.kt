@@ -2,10 +2,11 @@ package com.swayway.domain
 
 import java.time.Instant
 import java.time.ZonedDateTime
-import kotlin.math.ceil
+import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import java.time.Duration as JavaDuration
 
 enum class RouteForecastSamplePoint { LiveNow, ForecastMidpoint, ForecastWindowEnd, ForecastRefinement }
@@ -160,12 +161,16 @@ private fun harmonicMeanOfTwo(
     return (2 * aMillis * bMillis / (aMillis + bMillis)).milliseconds
 }
 
-private fun toleranceFor(estimatedMinimum: Duration): Duration =
-    minOf(
-        maxOf(5.minutes, estimatedMinimum.percentCeil(10)),
-        10.minutes,
-        estimatedMinimum.percentCeil(20),
-    )
+// Tolerance follows a tuned quadratic in the estimated minimum, capped at 10 min.
+// In minutes the curve is -0.00045·m² + 0.15·m + 1: a 1-min floor rising through
+// the typical commute range, with the 10-min ceiling taking over between roughly
+// 79 and 255 min. The code is that same curve rescaled to seconds (x in seconds)
+// — the granularity everything downstream works in.
+private fun toleranceFor(estimatedMinimum: Duration): Duration {
+    val x = estimatedMinimum.inWholeSeconds.toDouble()
+    val seconds = 0.15 * x * (1 - 0.00005 * x) + 60.0
+    return minOf(10.minutes, seconds.roundToLong().seconds)
+}
 
 private fun Instant.midpointTo(other: Instant): Instant =
     plusMillis(
@@ -174,5 +179,3 @@ private fun Instant.midpointTo(other: Instant): Instant =
             .toMillis()
             .coerceAtLeast(0) / 2,
     )
-
-private fun Duration.percentCeil(percent: Int): Duration = ceil(inWholeMilliseconds * percent / 100.0).toLong().milliseconds

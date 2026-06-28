@@ -45,8 +45,8 @@ class RouteForecastPolicyTest {
 
         assertNotNull(decision)
         assertEquals(20.minutes, decision.estimatedMinimumDuration)
-        assertEquals(4.minutes, decision.tolerance)
-        assertEquals(24.minutes, decision.dynamicTarget)
+        assertEquals(229.seconds, decision.tolerance)
+        assertEquals(23.minutes + 49.seconds, decision.dynamicTarget)
         assertTrue(decision.alertWorthy)
         assertEquals(10.minutes, decision.nextDelay)
     }
@@ -218,17 +218,17 @@ class RouteForecastPolicyTest {
         assertNull(departure)
     }
 
-    @ParameterizedTest(name = "[{index}] min={0}m -> tolerance={1}m")
+    @ParameterizedTest(name = "[{index}] min={0}m -> tolerance={1}s")
     @CsvSource(
-        // estimatedMinimum | expectedTolerance
-        "20, 4",
-        "30, 5",
-        "60, 6",
-        "200, 10",
+        // estimatedMinimum (min) | expectedTolerance (s), per -0.00045m² + 0.15m + 1 (minutes) capped at 10m
+        "20, 229",
+        "30, 306",
+        "60, 503",
+        "200, 600",
     )
-    fun toleranceFollowsDualCapFormula(
+    fun toleranceFollowsQuadraticFormula(
         minimumMinutes: Int,
-        expectedToleranceMinutes: Int,
+        expectedToleranceSeconds: Int,
     ) {
         val decision =
             routeForecastDecision(
@@ -241,7 +241,7 @@ class RouteForecastPolicyTest {
             )
 
         assertNotNull(decision)
-        assertEquals(expectedToleranceMinutes.minutes, decision.tolerance)
+        assertEquals(expectedToleranceSeconds.seconds, decision.tolerance)
     }
 
     @Test
@@ -257,8 +257,8 @@ class RouteForecastPolicyTest {
             )
 
         assertNotNull(decision)
-        assertEquals(24.minutes, decision.dynamicTarget)
-        assertEquals(4.minutes, decision.nextDelay)
+        assertEquals(23.minutes + 49.seconds, decision.dynamicTarget)
+        assertEquals(4.minutes + 11.seconds, decision.nextDelay)
     }
 
     @Test
@@ -275,7 +275,7 @@ class RouteForecastPolicyTest {
             )
 
         assertNotNull(decision)
-        assertEquals(24.minutes, decision.dynamicTarget)
+        assertEquals(23.minutes + 49.seconds, decision.dynamicTarget)
         assertEquals(5.minutes, decision.nextDelay)
     }
 
@@ -293,7 +293,7 @@ class RouteForecastPolicyTest {
             )
 
         assertNotNull(decision)
-        assertEquals(24.minutes, decision.dynamicTarget)
+        assertEquals(23.minutes + 49.seconds, decision.dynamicTarget)
         assertEquals(10.minutes, decision.nextDelay)
     }
 
