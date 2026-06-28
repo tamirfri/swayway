@@ -1,12 +1,13 @@
 package com.swayway.ui.screens
 
 import com.swayway.domain.RouteSample
+import kotlin.math.ceil
 
 internal data class DurationChartModel(
     val minTimestamp: Long,
     val maxTimestamp: Long,
-    val minDurationSeconds: Int,
-    val maxDurationSeconds: Int,
+    val minDurationMinutes: Float,
+    val maxDurationMinutes: Float,
     val points: List<DurationChartPoint>,
 )
 
@@ -16,10 +17,10 @@ internal data class DurationChartPoint(
     val yFraction: Float,
 )
 
-/** The shared duration (Y) axis bounds for one or more charts shown together. */
+/** The shared duration (Y) axis bounds, in minutes, for one or more charts shown together. */
 internal data class DurationAxis(
-    val minSeconds: Int,
-    val maxSeconds: Int,
+    val minMinutes: Float,
+    val maxMinutes: Float,
 )
 
 /**
@@ -34,21 +35,21 @@ internal fun durationAxis(sampleGroups: List<List<RouteSample>>): DurationAxis? 
     if (groups.isEmpty()) {
         return null
     }
-    val maxSeconds = groups.maxOf { group -> group.maxOf { it.durationSeconds } }
+    val maxMinutes = groups.maxOf { group -> group.maxOf { it.durationSeconds } }.secondsToMinutes()
     if (groups.size == 1) {
         // A lone graph anchors at zero, so round the top up to a whole 10-minute
         // mark for a clean, readable scale.
-        return DurationAxis(minSeconds = 0, maxSeconds = roundUpToAxisStep(maxSeconds))
+        return DurationAxis(minMinutes = 0f, maxMinutes = roundUpToAxisStep(maxMinutes))
     }
-    val minSeconds = groups.minOf { group -> group.minOf { it.durationSeconds } }
-    return DurationAxis(minSeconds = minSeconds, maxSeconds = maxSeconds)
+    val minMinutes = groups.minOf { group -> group.minOf { it.durationSeconds } }.secondsToMinutes()
+    return DurationAxis(minMinutes = minMinutes, maxMinutes = maxMinutes)
 }
 
-// Zero-anchored axes round their top up to this step so the scale lands on a
-// clean 10-minute gridline rather than an arbitrary sample value.
-private const val AXIS_STEP_SECONDS = 10 * 60
+// Zero-anchored axes round their top up to this step (minutes) so the scale
+// lands on a clean 10-minute gridline rather than an arbitrary sample value.
+private const val AXIS_STEP_MINUTES = 10f
 
-private fun roundUpToAxisStep(seconds: Int): Int = ((seconds + AXIS_STEP_SECONDS - 1) / AXIS_STEP_SECONDS) * AXIS_STEP_SECONDS
+private fun roundUpToAxisStep(minutes: Float): Float = ceil(minutes / AXIS_STEP_MINUTES) * AXIS_STEP_MINUTES
 
 internal fun durationChartModel(
     samples: List<RouteSample>,
@@ -65,28 +66,38 @@ internal fun durationChartModel(
     return DurationChartModel(
         minTimestamp = minTimestamp,
         maxTimestamp = maxTimestamp,
-        minDurationSeconds = axis.minSeconds,
-        maxDurationSeconds = axis.maxSeconds,
+        minDurationMinutes = axis.minMinutes,
+        maxDurationMinutes = axis.maxMinutes,
         points =
             sortedSamples.map { sample ->
                 DurationChartPoint(
                     sample = sample,
-                    xFraction = fraction(sample.timestamp, minTimestamp, maxTimestamp),
-                    yFraction = fraction(sample.durationSeconds.toLong(), axis.minSeconds.toLong(), axis.maxSeconds.toLong()),
+                    xFraction = fraction(sample.timestamp.toDouble(), minTimestamp.toDouble(), maxTimestamp.toDouble()),
+                    yFraction =
+                        fraction(
+                            sample.durationSeconds.secondsToMinutes().toDouble(),
+                            axis.minMinutes.toDouble(),
+                            axis.maxMinutes.toDouble(),
+                        ),
                 )
             },
     )
 }
 
+// The chart works in minutes so axes and point positions share one unit.
+private const val SECONDS_PER_MINUTE = 60f
+
+private fun Int.secondsToMinutes(): Float = this / SECONDS_PER_MINUTE
+
 private fun fraction(
-    value: Long,
-    min: Long,
-    max: Long,
+    value: Double,
+    min: Double,
+    max: Double,
 ): Float {
     val span = max - min
-    return if (span <= 0L) {
+    return if (span <= 0.0) {
         0.5f
     } else {
-        ((value - min).toDouble() / span).toFloat()
+        ((value - min) / span).toFloat()
     }
 }

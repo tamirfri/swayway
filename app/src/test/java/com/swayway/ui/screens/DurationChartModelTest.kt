@@ -17,7 +17,7 @@ class DurationChartModelTest {
         // Max is exactly 30 min, already on a 10-minute mark.
         val axis = durationAxis(listOf(listOf(sample(1000, 1200), sample(2000, 1800))))
 
-        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
     }
 
     @Test
@@ -25,7 +25,7 @@ class DurationChartModelTest {
         // Max is 23.5 min (1410 s); the zero-anchored top rounds up to 30 min.
         val axis = durationAxis(listOf(listOf(sample(1000, 600), sample(2000, 1410))))
 
-        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
     }
 
     @Test
@@ -38,7 +38,7 @@ class DurationChartModelTest {
                 ),
             )
 
-        assertEquals(DurationAxis(minSeconds = 1200, maxSeconds = 2400), axis)
+        assertEquals(DurationAxis(minMinutes = 20f, maxMinutes = 40f), axis)
     }
 
     @Test
@@ -47,12 +47,12 @@ class DurationChartModelTest {
         // axis anchors at zero rather than the lone group's minimum.
         val axis = durationAxis(listOf(emptyList(), listOf(sample(1000, 1200), sample(2000, 1800))))
 
-        assertEquals(DurationAxis(minSeconds = 0, maxSeconds = 1800), axis)
+        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
     }
 
     @Test
     fun emptySamplesHaveNoChartModel() {
-        assertNull(durationChartModel(emptyList(), DurationAxis(minSeconds = 0, maxSeconds = 1800)))
+        assertNull(durationChartModel(emptyList(), DurationAxis(minMinutes = 0f, maxMinutes = 30f)))
     }
 
     @Test
@@ -65,14 +65,14 @@ class DurationChartModelTest {
             requireNotNull(
                 durationChartModel(
                     listOf(newer, older, middle),
-                    DurationAxis(minSeconds = 1200, maxSeconds = 1800),
+                    DurationAxis(minMinutes = 20f, maxMinutes = 30f),
                 ),
             )
 
         assertEquals(1000, model.minTimestamp)
         assertEquals(3000, model.maxTimestamp)
-        assertEquals(1200, model.minDurationSeconds)
-        assertEquals(1800, model.maxDurationSeconds)
+        assertEquals(20f, model.minDurationMinutes, absoluteTolerance = 0.0001f)
+        assertEquals(30f, model.maxDurationMinutes, absoluteTolerance = 0.0001f)
         assertEquals(listOf(older, middle, newer), model.points.map { it.sample })
         assertEquals(0f, model.points[0].xFraction, absoluteTolerance = 0.0001f)
         assertEquals(0f, model.points[0].yFraction, absoluteTolerance = 0.0001f)
@@ -84,13 +84,13 @@ class DurationChartModelTest {
 
     @Test
     fun yFractionUsesAxisBoundsNotPerSampleExtremes() {
-        // Samples span 1200..1800 but the shared axis is 0..2400, so the points
+        // Samples span 20..30 min but the shared axis is 0..40 min, so the points
         // sit partway up the chart instead of filling it top to bottom.
         val model =
             requireNotNull(
                 durationChartModel(
                     listOf(sample(1000, 1200), sample(2000, 1800)),
-                    DurationAxis(minSeconds = 0, maxSeconds = 2400),
+                    DurationAxis(minMinutes = 0f, maxMinutes = 40f),
                 ),
             )
 
@@ -105,7 +105,7 @@ class DurationChartModelTest {
 
         val model =
             requireNotNull(
-                durationChartModel(listOf(first, second), DurationAxis(minSeconds = 1200, maxSeconds = 1800)),
+                durationChartModel(listOf(first, second), DurationAxis(minMinutes = 20f, maxMinutes = 30f)),
             )
 
         assertEquals(listOf(0.5f, 0.5f), model.points.map { it.xFraction })
@@ -121,7 +121,7 @@ class DurationChartModelTest {
             requireNotNull(
                 durationChartModel(
                     listOf(sample(1000, 1200), sample(3000, 1200)),
-                    DurationAxis(minSeconds = 1200, maxSeconds = 1200),
+                    DurationAxis(minMinutes = 20f, maxMinutes = 20f),
                 ),
             )
 

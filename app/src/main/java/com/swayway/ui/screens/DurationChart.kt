@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swayway.domain.RouteSample
-import com.swayway.domain.formatSampleDuration
+import com.swayway.domain.formatDurationMinutes
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -70,8 +70,8 @@ internal fun DurationChart(
                             .fillMaxHeight(),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    DurationChartAxisLabel(chartModel.maxDurationSeconds.formatSampleDuration())
-                    DurationChartAxisLabel(chartModel.minDurationSeconds.formatSampleDuration())
+                    DurationChartAxisLabel(chartModel.maxDurationMinutes.formatDurationMinutes())
+                    DurationChartAxisLabel(chartModel.minDurationMinutes.formatDurationMinutes())
                 }
                 DurationChartCanvas(
                     chartModel = chartModel,

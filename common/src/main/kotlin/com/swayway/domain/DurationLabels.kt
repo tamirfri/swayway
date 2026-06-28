@@ -4,7 +4,9 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.time.Duration
 
-fun Int.formatSampleDuration(): String = String.format(Locale.ROOT, "%.1fm", this / SECONDS_PER_MINUTE.toDouble())
+fun Float.formatDurationMinutes(): String = String.format(Locale.ROOT, "%.1fm", this)
+
+fun Int.formatSampleDuration(): String = (this / SECONDS_PER_MINUTE.toFloat()).formatDurationMinutes()
 
 // Project a Duration onto the whole seconds the sample labels display, rounding
 // up so a sub-second value never reports as a smaller duration than it is.
