@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,10 +65,15 @@ fun HistoryScreen(
     onExportRequested: () -> Unit,
     onDeleteRequested: (Set<Long>) -> Unit,
 ) {
-    val days = remember(history) { history.summaries() }
+    var showForecasts by rememberSaveable { mutableStateOf(false) }
+    val days = remember(history, showForecasts) { history.visibleForHistory(showForecasts).summaries() }
     val visibleSampleIds =
-        remember(history) {
-            history.samples.mapNotNull { it.id.takeIf { id -> id > 0 } }.toSet()
+        remember(history, showForecasts) {
+            history
+                .visibleForHistory(showForecasts)
+                .samples
+                .mapNotNull { it.id.takeIf { id -> id > 0 } }
+                .toSet()
         }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var deleteConfirmationIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -125,9 +131,14 @@ fun HistoryScreen(
                     HistoryDefinitionsButton()
                 }
                 Text(
-                    text = "Live route checks, forecasts, and manual tests.",
+                    text = "Live route checks and manual tests.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ForecastVisibilityToggle(
+                    checked = showForecasts,
+                    onCheckedChange = { showForecasts = it },
+                    modifier = Modifier.padding(top = 4.dp),
                 )
                 HistoryViewTabs(
                     selectedView = selectedView,
@@ -138,7 +149,7 @@ fun HistoryScreen(
 
             if (days.isEmpty()) {
                 item {
-                    EmptyHistoryState()
+                    EmptyHistoryState(isFiltered = history.samples.isNotEmpty())
                 }
             } else {
                 if (selectedIds.isNotEmpty()) {
@@ -226,6 +237,35 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ForecastVisibilityToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange,
+                ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+        )
+        Text(
+            text = "With forecasts",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -398,7 +438,7 @@ private fun DeleteHistoryDialog(
 }
 
 @Composable
-private fun EmptyHistoryState() {
+private fun EmptyHistoryState(isFiltered: Boolean) {
     Column(
         modifier =
             Modifier
@@ -413,7 +453,7 @@ private fun EmptyHistoryState() {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "No samples yet.",
+            text = if (isFiltered) "No visible samples." else "No samples yet.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -562,6 +602,9 @@ private fun HistoryLabel(
 }
 
 private fun String.plural(count: Int): String = if (count == 1) this else "${this}s"
+
+internal fun History.visibleForHistory(showForecasts: Boolean): History =
+    copy(samples = samples.filter { showForecasts || it.triggerSource != TriggerSource.Forecast })
 
 private fun RouteSample.selectionKey(): Any =
     id.takeIf { it > 0 }
