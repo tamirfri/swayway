@@ -3,10 +3,12 @@ package com.swayway.domain
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
 
-fun Float.formatDurationMinutes(): String = String.format(Locale.ROOT, "%.1fm", this)
+fun Duration.formatDurationMinutes(): String = String.format(Locale.ROOT, "%.1fm", toDouble(DurationUnit.MINUTES))
 
-fun Int.formatSampleDuration(): String = (this / SECONDS_PER_MINUTE.toFloat()).formatDurationMinutes()
+fun Int.formatSampleDuration(): String = seconds.formatDurationMinutes()
 
 // Project a Duration onto the whole seconds the sample labels display, rounding
 // up so a sub-second value never reports as a smaller duration than it is.
@@ -18,5 +20,4 @@ fun Duration.ceilWholeSeconds(): Int =
         .coerceAtMost(Int.MAX_VALUE.toLong())
         .toInt()
 
-private const val SECONDS_PER_MINUTE = 60
 private const val MILLIS_PER_SECOND = 1_000L

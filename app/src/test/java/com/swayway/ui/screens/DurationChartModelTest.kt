@@ -4,6 +4,8 @@ import com.swayway.domain.RouteSample
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 class DurationChartModelTest {
     @Test
@@ -17,7 +19,7 @@ class DurationChartModelTest {
         // Max is exactly 30 min, already on a 10-minute mark.
         val axis = durationAxis(listOf(listOf(sample(1000, 1200), sample(2000, 1800))))
 
-        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
+        assertEquals(DurationAxis(min = Duration.ZERO, max = 30.minutes), axis)
     }
 
     @Test
@@ -25,7 +27,7 @@ class DurationChartModelTest {
         // Max is 23.5 min (1410 s); the zero-anchored top rounds up to 30 min.
         val axis = durationAxis(listOf(listOf(sample(1000, 600), sample(2000, 1410))))
 
-        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
+        assertEquals(DurationAxis(min = Duration.ZERO, max = 30.minutes), axis)
     }
 
     @Test
@@ -38,7 +40,7 @@ class DurationChartModelTest {
                 ),
             )
 
-        assertEquals(DurationAxis(minMinutes = 20f, maxMinutes = 40f), axis)
+        assertEquals(DurationAxis(min = 20.minutes, max = 40.minutes), axis)
     }
 
     @Test
@@ -47,12 +49,12 @@ class DurationChartModelTest {
         // axis anchors at zero rather than the lone group's minimum.
         val axis = durationAxis(listOf(emptyList(), listOf(sample(1000, 1200), sample(2000, 1800))))
 
-        assertEquals(DurationAxis(minMinutes = 0f, maxMinutes = 30f), axis)
+        assertEquals(DurationAxis(min = Duration.ZERO, max = 30.minutes), axis)
     }
 
     @Test
     fun emptySamplesHaveNoChartModel() {
-        assertNull(durationChartModel(emptyList(), DurationAxis(minMinutes = 0f, maxMinutes = 30f)))
+        assertNull(durationChartModel(emptyList(), DurationAxis(min = Duration.ZERO, max = 30.minutes)))
     }
 
     @Test
@@ -65,14 +67,14 @@ class DurationChartModelTest {
             requireNotNull(
                 durationChartModel(
                     listOf(newer, older, middle),
-                    DurationAxis(minMinutes = 20f, maxMinutes = 30f),
+                    DurationAxis(min = 20.minutes, max = 30.minutes),
                 ),
             )
 
         assertEquals(1000, model.minTimestamp)
         assertEquals(3000, model.maxTimestamp)
-        assertEquals(20f, model.minDurationMinutes, absoluteTolerance = 0.0001f)
-        assertEquals(30f, model.maxDurationMinutes, absoluteTolerance = 0.0001f)
+        assertEquals(20.minutes, model.minDuration)
+        assertEquals(30.minutes, model.maxDuration)
         assertEquals(listOf(older, middle, newer), model.points.map { it.sample })
         assertEquals(0f, model.points[0].xFraction, absoluteTolerance = 0.0001f)
         assertEquals(0f, model.points[0].yFraction, absoluteTolerance = 0.0001f)
@@ -90,7 +92,7 @@ class DurationChartModelTest {
             requireNotNull(
                 durationChartModel(
                     listOf(sample(1000, 1200), sample(2000, 1800)),
-                    DurationAxis(minMinutes = 0f, maxMinutes = 40f),
+                    DurationAxis(min = Duration.ZERO, max = 40.minutes),
                 ),
             )
 
@@ -105,7 +107,7 @@ class DurationChartModelTest {
 
         val model =
             requireNotNull(
-                durationChartModel(listOf(first, second), DurationAxis(minMinutes = 20f, maxMinutes = 30f)),
+                durationChartModel(listOf(first, second), DurationAxis(min = 20.minutes, max = 30.minutes)),
             )
 
         assertEquals(listOf(0.5f, 0.5f), model.points.map { it.xFraction })
@@ -121,7 +123,7 @@ class DurationChartModelTest {
             requireNotNull(
                 durationChartModel(
                     listOf(sample(1000, 1200), sample(3000, 1200)),
-                    DurationAxis(minMinutes = 20f, maxMinutes = 20f),
+                    DurationAxis(min = 20.minutes, max = 20.minutes),
                 ),
             )
 

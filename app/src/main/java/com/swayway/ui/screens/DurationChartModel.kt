@@ -2,12 +2,15 @@ package com.swayway.ui.screens
 
 import com.swayway.domain.RouteSample
 import kotlin.math.ceil
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 internal data class DurationChartModel(
     val minTimestamp: Long,
     val maxTimestamp: Long,
-    val minDurationMinutes: Float,
-    val maxDurationMinutes: Float,
+    val minDuration: Duration,
+    val maxDuration: Duration,
     val points: List<DurationChartPoint>,
 )
 
@@ -17,10 +20,10 @@ internal data class DurationChartPoint(
     val yFraction: Float,
 )
 
-/** The shared duration (Y) axis bounds, in minutes, for one or more charts shown together. */
+/** The shared duration (Y) axis bounds for one or more charts shown together. */
 internal data class DurationAxis(
-    val minMinutes: Float,
-    val maxMinutes: Float,
+    val min: Duration,
+    val max: Duration,
 )
 
 /**
@@ -35,21 +38,21 @@ internal fun durationAxis(sampleGroups: List<List<RouteSample>>): DurationAxis? 
     if (groups.isEmpty()) {
         return null
     }
-    val maxMinutes = groups.maxOf { group -> group.maxOf { it.durationSeconds } }.secondsToMinutes()
+    val max = groups.maxOf { group -> group.maxOf { it.durationSeconds } }.seconds
     if (groups.size == 1) {
         // A lone graph anchors at zero, so round the top up to a whole 10-minute
         // mark for a clean, readable scale.
-        return DurationAxis(minMinutes = 0f, maxMinutes = roundUpToAxisStep(maxMinutes))
+        return DurationAxis(min = Duration.ZERO, max = roundUpToAxisStep(max))
     }
-    val minMinutes = groups.minOf { group -> group.minOf { it.durationSeconds } }.secondsToMinutes()
-    return DurationAxis(minMinutes = minMinutes, maxMinutes = maxMinutes)
+    val min = groups.minOf { group -> group.minOf { it.durationSeconds } }.seconds
+    return DurationAxis(min = min, max = max)
 }
 
-// Zero-anchored axes round their top up to this step (minutes) so the scale
-// lands on a clean 10-minute gridline rather than an arbitrary sample value.
-private const val AXIS_STEP_MINUTES = 10f
+// Zero-anchored axes round their top up to this step so the scale lands on a
+// clean 10-minute gridline rather than an arbitrary sample value.
+private val AXIS_STEP = 10.minutes
 
-private fun roundUpToAxisStep(minutes: Float): Float = ceil(minutes / AXIS_STEP_MINUTES) * AXIS_STEP_MINUTES
+private fun roundUpToAxisStep(duration: Duration): Duration = AXIS_STEP * ceil(duration / AXIS_STEP).toInt()
 
 internal fun durationChartModel(
     samples: List<RouteSample>,
@@ -66,38 +69,42 @@ internal fun durationChartModel(
     return DurationChartModel(
         minTimestamp = minTimestamp,
         maxTimestamp = maxTimestamp,
-        minDurationMinutes = axis.minMinutes,
-        maxDurationMinutes = axis.maxMinutes,
+        minDuration = axis.min,
+        maxDuration = axis.max,
         points =
             sortedSamples.map { sample ->
                 DurationChartPoint(
                     sample = sample,
-                    xFraction = fraction(sample.timestamp.toDouble(), minTimestamp.toDouble(), maxTimestamp.toDouble()),
-                    yFraction =
-                        fraction(
-                            sample.durationSeconds.secondsToMinutes().toDouble(),
-                            axis.minMinutes.toDouble(),
-                            axis.maxMinutes.toDouble(),
-                        ),
+                    xFraction = timeFraction(sample.timestamp, minTimestamp, maxTimestamp),
+                    yFraction = axisFraction(sample.durationSeconds.seconds, axis),
                 )
             },
     )
 }
 
-// The chart works in minutes so axes and point positions share one unit.
-private const val SECONDS_PER_MINUTE = 60f
-
-private fun Int.secondsToMinutes(): Float = this / SECONDS_PER_MINUTE
-
-private fun fraction(
-    value: Double,
-    min: Double,
-    max: Double,
+// Where a sample's duration sits on the axis, 0 at the bottom and 1 at the top.
+// A zero-span axis (a single distinct value) falls back to the vertical center.
+private fun axisFraction(
+    duration: Duration,
+    axis: DurationAxis,
 ): Float {
-    val span = max - min
-    return if (span <= 0.0) {
+    val span = axis.max - axis.min
+    return if (span <= Duration.ZERO) {
         0.5f
     } else {
-        ((value - min) / span).toFloat()
+        ((duration - axis.min) / span).toFloat()
+    }
+}
+
+private fun timeFraction(
+    timestamp: Long,
+    min: Long,
+    max: Long,
+): Float {
+    val span = max - min
+    return if (span <= 0L) {
+        0.5f
+    } else {
+        ((timestamp - min).toDouble() / span).toFloat()
     }
 }

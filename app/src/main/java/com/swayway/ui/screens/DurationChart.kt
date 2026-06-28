@@ -70,8 +70,8 @@ internal fun DurationChart(
                             .fillMaxHeight(),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    DurationChartAxisLabel(chartModel.maxDurationMinutes.formatDurationMinutes())
-                    DurationChartAxisLabel(chartModel.minDurationMinutes.formatDurationMinutes())
+                    DurationChartAxisLabel(chartModel.maxDuration.formatDurationMinutes())
+                    DurationChartAxisLabel(chartModel.minDuration.formatDurationMinutes())
                 }
                 DurationChartCanvas(
                     chartModel = chartModel,
