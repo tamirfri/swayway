@@ -66,12 +66,11 @@ fun HistoryScreen(
     onDeleteRequested: (Set<Long>) -> Unit,
 ) {
     var showForecasts by rememberSaveable { mutableStateOf(false) }
-    val days = remember(history, showForecasts) { history.visibleForHistory(showForecasts).summaries() }
+    val visibleHistory = remember(history, showForecasts) { history.visibleForHistory(showForecasts) }
+    val days = remember(visibleHistory) { visibleHistory.summaries() }
     val visibleSampleIds =
-        remember(history, showForecasts) {
-            history
-                .visibleForHistory(showForecasts)
-                .samples
+        remember(visibleHistory) {
+            visibleHistory.samples
                 .mapNotNull { it.id.takeIf { id -> id > 0 } }
                 .toSet()
         }
