@@ -9,7 +9,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
 
-class DashboardScreenTest {
+class DashboardSummaryCardTest {
     private val zone = ZoneId.of("Asia/Jerusalem")
 
     @Test

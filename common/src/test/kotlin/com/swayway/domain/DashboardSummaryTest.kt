@@ -48,6 +48,7 @@ class DashboardSummaryTest {
         assertEquals(fastest, summary.samples.latest)
         assertEquals(fastest, summary.samples.fastest)
         assertEquals(slowest, summary.samples.slowest)
+        assertEquals(fastest, summary.latestRecorded)
         assertEquals(1_261, summary.samples.averageDurationSeconds)
         assertEquals(at(dayOfWeekIso = 1, hour = 10, minute = 50), summary.nextSampleAt)
         assertEquals(1.minutes, summary.checkInterval.minDelay)
@@ -71,6 +72,22 @@ class DashboardSummaryTest {
         assertEquals(26 * 60, summary.samples.averageDurationSeconds)
         assertEquals(20 * 60, summary.samples.latestFreeFlowSeconds)
         assertEquals(8 * 60, summary.samples.latestTrafficDelaySeconds)
+    }
+
+    @Test
+    fun latestRecordedExcludesForecastAndTestSamples() {
+        val now = at(dayOfWeekIso = 1, hour = 10, minute = 40)
+        val observed = sample(at(dayOfWeekIso = 1, hour = 10, minute = 10), durationSeconds = 24 * 60)
+        val test =
+            sample(at(dayOfWeekIso = 1, hour = 10, minute = 20), durationSeconds = 23 * 60)
+                .copy(triggerSource = TriggerSource.Test)
+        val forecast =
+            sample(at(dayOfWeekIso = 1, hour = 10, minute = 30), durationSeconds = 22 * 60)
+                .copy(triggerSource = TriggerSource.Forecast)
+
+        val summary = config.dashboardSummary(History(listOf(forecast, test, observed)), now)
+
+        assertEquals(observed, summary.latestRecorded)
     }
 
     @Test

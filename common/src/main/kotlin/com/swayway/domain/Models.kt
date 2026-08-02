@@ -59,6 +59,18 @@ data class TimeWindow(
  */
 enum class Direction { HomeToWork, WorkToHome }
 
+val Direction.defaultWatchWindow: TimeWindow
+    get() =
+        when (this) {
+            Direction.HomeToWork -> TimeWindow.ofHours(startHour = 8, endHour = 11)
+            Direction.WorkToHome -> TimeWindow.ofHours(startHour = 16, endHour = 20)
+        }
+
+data class CommuteRoute(
+    val origin: Location,
+    val destination: Location,
+)
+
 const val ACTIVATION_RADIUS_MIN_METERS: Float = 2000f
 const val ACTIVATION_RADIUS_MAX_METERS: Float = 5000f
 const val ACTIVATION_RADIUS_STEP_METERS: Float = 500f
@@ -103,9 +115,19 @@ data class AppConfig(
     // 16-20 work->home.
     val homeToWorkWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
     val workToHomeWeekdays: Set<DayOfWeek> = DEFAULT_WATCH_WEEKDAYS,
-    val homeToWorkWindow: TimeWindow? = TimeWindow.ofHours(startHour = 8, endHour = 11),
-    val workToHomeWindow: TimeWindow? = TimeWindow.ofHours(startHour = 16, endHour = 20),
+    val homeToWorkWindow: TimeWindow? = Direction.HomeToWork.defaultWatchWindow,
+    val workToHomeWindow: TimeWindow? = Direction.WorkToHome.defaultWatchWindow,
 )
+
+fun AppConfig.commuteRoute(direction: Direction): CommuteRoute? {
+    val (origin, destination) =
+        when (direction) {
+            Direction.HomeToWork -> homeLocation to workLocation
+            Direction.WorkToHome -> workLocation to homeLocation
+        }
+    if (origin == null || destination == null) return null
+    return CommuteRoute(origin = origin, destination = destination)
+}
 
 internal fun AppConfig.weekdaysFor(direction: Direction): Set<DayOfWeek> =
     when (direction) {

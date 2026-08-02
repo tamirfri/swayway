@@ -5,7 +5,9 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class AppConfigTest {
     @Test
@@ -16,6 +18,8 @@ class AppConfigTest {
         assertEquals(MAX_CHECK_INTERVAL_DEFAULT_MINUTES, config.checkIntervalMinutes)
         assertEquals(LEGACY_DURATION_TARGET_DEFAULT_MINUTES, config.homeToWorkDurationTargetMinutes)
         assertEquals(LEGACY_DURATION_TARGET_DEFAULT_MINUTES, config.workToHomeDurationTargetMinutes)
+        assertEquals(TimeWindow.ofHours(startHour = 8, endHour = 11), config.homeToWorkWindow)
+        assertEquals(TimeWindow.ofHours(startHour = 16, endHour = 20), config.workToHomeWindow)
     }
 
     @Test
@@ -27,6 +31,27 @@ class AppConfigTest {
                 minCheckIntervalMinutes = 2,
             )
         assertEquals(config, Json.decodeFromString(Json.encodeToString(config)))
+    }
+
+    @ParameterizedTest
+    @EnumSource(Direction::class)
+    fun commuteRouteSelectsEndpoints(direction: Direction) {
+        val home = Location(10.0, 20.0, "Home")
+        val work = Location(30.0, 40.0, "Work")
+        val route = AppConfig(homeLocation = home, workLocation = work).commuteRoute(direction)
+
+        val expected =
+            when (direction) {
+                Direction.HomeToWork -> CommuteRoute(origin = home, destination = work)
+                Direction.WorkToHome -> CommuteRoute(origin = work, destination = home)
+            }
+        assertEquals(expected, route)
+    }
+
+    @ParameterizedTest
+    @EnumSource(Direction::class)
+    fun commuteRouteRequiresBothLocations(direction: Direction) {
+        assertNull(AppConfig(homeLocation = Location(10.0, 20.0, "Home")).commuteRoute(direction))
     }
 
     @ParameterizedTest

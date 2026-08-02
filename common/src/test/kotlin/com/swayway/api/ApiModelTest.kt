@@ -1,10 +1,8 @@
 package com.swayway.api
 
 import com.swayway.api.google.LatLng
-import com.swayway.api.google.LocationContainer
 import com.swayway.api.google.Route
 import com.swayway.api.google.RoutesResponse
-import com.swayway.api.google.Waypoint
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.TelegramResponse
@@ -16,9 +14,12 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class ApiModelTest {
     private val json =
@@ -32,8 +33,8 @@ class ApiModelTest {
     fun routeRequestsUseMapsGradeTrafficAwareDriving() {
         val request =
             trafficAwareDrivingRoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
-                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+                origin = LatLng(32.0853, 34.7818),
+                destination = LatLng(32.0838, 34.7998),
             )
 
         assertEquals("DRIVE", request.travelMode)
@@ -45,8 +46,8 @@ class ApiModelTest {
     fun routeRequestsSerializeTrafficFieldsWithRetrofitEncoding() {
         val request =
             trafficAwareDrivingRoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
-                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+                origin = LatLng(32.0853, 34.7818),
+                destination = LatLng(32.0838, 34.7998),
             )
         val encoded = retrofitJson.encodeToString(request)
 
@@ -60,9 +61,9 @@ class ApiModelTest {
     fun routeRequestsSerializeFutureDepartureTimeWhenProvided() {
         val request =
             trafficAwareDrivingRoutesRequest(
-                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
-                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
-                departureTime = "2026-06-07T06:45:00Z",
+                origin = LatLng(32.0853, 34.7818),
+                destination = LatLng(32.0838, 34.7998),
+                departureTime = Instant.parse("2026-06-07T06:45:00Z"),
             )
         val encoded = retrofitJson.encodeToString(request)
 
@@ -100,6 +101,42 @@ class ApiModelTest {
             ),
             response,
         )
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "90s,   90000",
+        "1.5s,   1500",
+    )
+    fun parsesGoogleRouteDurations(
+        encoded: String,
+        expectedMillis: Long,
+    ) {
+        val route = Route(duration = encoded, staticDuration = encoded)
+
+        assertEquals(expectedMillis.milliseconds, route.parsedDuration)
+        assertEquals(expectedMillis.milliseconds, route.parsedStaticDuration)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "90",
+        "s",
+        "abc",
+    )
+    fun rejectsMalformedGoogleRouteDurations(encoded: String) {
+        val route = Route(duration = encoded, staticDuration = encoded)
+
+        assertNull(route.parsedDuration)
+        assertNull(route.parsedStaticDuration)
+    }
+
+    @Test
+    fun missingGoogleRouteDurationsStayNull() {
+        val route = Route()
+
+        assertNull(route.parsedDuration)
+        assertNull(route.parsedStaticDuration)
     }
 
     @ParameterizedTest(name = "[{index}] silent={2}")

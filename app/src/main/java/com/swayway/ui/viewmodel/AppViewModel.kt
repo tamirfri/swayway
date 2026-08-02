@@ -8,8 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
-import com.swayway.api.google.LocationContainer
-import com.swayway.api.google.Waypoint
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.firstPrivateChatId
@@ -29,12 +27,12 @@ import com.swayway.domain.Secrets
 import com.swayway.domain.SharedLocation
 import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.TriggerSource
+import com.swayway.domain.commuteRoute
 import com.swayway.domain.compactRouteEmojiLabel
 import com.swayway.domain.defaultShortLinkExpander
 import com.swayway.domain.directionTestGate
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.resolveSharedLocation
-import com.swayway.domain.toGoogleDurationOrNull
 import com.swayway.security.SecretRepository
 import com.swayway.worker.CommuteWorkScheduler
 import com.swayway.worker.syncCommuteWorkTo
@@ -415,9 +413,7 @@ class AppViewModel(
         direction: Direction,
         cfg: AppConfig,
     ): DirectionTestResult {
-        // Pre-flight gates (monitoring, locations, radius, secrets). Logic
-        // lives in :common as a pure function so the matrix of failure
-        // outcomes is JVM-testable; here we just supply the live inputs.
+        // Pure pre-flight gates live in :common; Android supplies only their live inputs.
         val secrets = secretRepository.getSecrets()
         directionTestGate(
             cfg = cfg,
@@ -427,32 +423,20 @@ class AppViewModel(
             telegramBotToken = secrets.telegramBotToken,
         )?.let { return it }
 
-        // Gates passed — origin/destination, secrets, and chatId are all
-        // non-null. Re-derive the locals the Routes/Telegram calls need.
-        val (origin, destination) =
-            when (direction) {
-                Direction.HomeToWork -> (cfg.homeLocation!! to cfg.workLocation!!)
-                Direction.WorkToHome -> (cfg.workLocation!! to cfg.homeLocation!!)
-            }
-        val googleKey = secrets.googleRoutesApiKey!!
-        val telegramToken = secrets.telegramBotToken!!
-        val chatId = cfg.telegramChatId!!
+        val commuteRoute = checkNotNull(cfg.commuteRoute(direction))
+        val googleKey = checkNotNull(secrets.googleRoutesApiKey)
+        val telegramToken = checkNotNull(secrets.telegramBotToken)
+        val chatId = checkNotNull(cfg.telegramChatId)
 
-        // Routes API call is the only side-effect that can determine
-        // success/failure — wrap just it (plus the silent Telegram log,
-        // which is best-effort) in the catch. CancellationException is
-        // re-thrown explicitly so structured concurrency stays intact when
-        // the ViewModel scope is cancelled (activity destroyed, navigation).
+        // Preserve structured cancellation while surfacing expected API failures as values.
         val routeResponse =
             try {
                 ApiClientFactory.createGoogleRoutesApi().computeRoutes(
                     apiKey = googleKey,
                     request =
                         trafficAwareDrivingRoutesRequest(
-                            origin =
-                                Waypoint(LocationContainer(LatLng(origin.latitude, origin.longitude))),
-                            destination =
-                                Waypoint(LocationContainer(LatLng(destination.latitude, destination.longitude))),
+                            origin = LatLng(commuteRoute.origin.latitude, commuteRoute.origin.longitude),
+                            destination = LatLng(commuteRoute.destination.latitude, commuteRoute.destination.longitude),
                         ),
                 )
             } catch (e: CancellationException) {
@@ -463,14 +447,12 @@ class AppViewModel(
 
         val route = routeResponse.routes.firstOrNull() ?: return DirectionTestResult.RouteFailure("Routes API returned no routes")
         val durationSeconds =
-            route.duration
-                ?.toGoogleDurationOrNull()
+            route.parsedDuration
                 ?.inWholeSeconds
                 ?.toInt()
                 ?: return DirectionTestResult.RouteFailure("Routes API returned no duration")
         val staticDurationSeconds =
-            route.staticDuration
-                ?.toGoogleDurationOrNull()
+            route.parsedStaticDuration
                 ?.inWholeSeconds
                 ?.toInt()
 
@@ -496,16 +478,14 @@ class AppViewModel(
             return DirectionTestResult.RouteFailure("Telegram log failed: ${e.message ?: e::class.simpleName.orEmpty()}")
         }
 
-        // Both side-effects landed; record the sample to history and report
-        // success.
         routeHistoryRepository.addSample(
             RouteSample(
                 timestamp = System.currentTimeMillis(),
                 durationSeconds = durationSeconds,
                 staticDurationSeconds = staticDurationSeconds,
                 distanceMeters = route.distanceMeters,
-                originName = origin.name,
-                destinationName = destination.name,
+                originName = commuteRoute.origin.name,
+                destinationName = commuteRoute.destination.name,
                 triggerSource = TriggerSource.Test,
                 direction = direction,
             ),

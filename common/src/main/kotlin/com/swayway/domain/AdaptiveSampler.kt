@@ -2,7 +2,6 @@ package com.swayway.domain
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 class AdaptiveSampler(
     private val minDelay: Duration = 1.minutes,
@@ -24,10 +23,4 @@ class AdaptiveSampler(
 
         return rawDelay.coerceIn(minDelay, maxDelay)
     }
-}
-
-fun String.toGoogleDurationOrNull(): Duration? {
-    if (!endsWith("s")) return null
-    val seconds = removeSuffix("s").toDoubleOrNull() ?: return null
-    return seconds.seconds
 }

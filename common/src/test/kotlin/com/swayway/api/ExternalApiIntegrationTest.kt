@@ -2,11 +2,8 @@ package com.swayway.api
 
 import com.swayway.api.factory.ApiClientFactory
 import com.swayway.api.google.LatLng
-import com.swayway.api.google.LocationContainer
-import com.swayway.api.google.Waypoint
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.telegramMethodUrl
-import com.swayway.domain.toGoogleDurationOrNull
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.fail
@@ -30,16 +27,16 @@ class ExternalApiIntegrationTest {
                         apiKey = apiKey,
                         request =
                             trafficAwareDrivingRoutesRequest(
-                                origin = Waypoint(LocationContainer(LatLng(32.0853, 34.7818))),
-                                destination = Waypoint(LocationContainer(LatLng(32.0838, 34.7998))),
+                                origin = LatLng(32.0853, 34.7818),
+                                destination = LatLng(32.0838, 34.7998),
                             ),
                     )
                 }
 
             val route = response.routes.firstOrNull()
             assertNotNull(route)
-            assertTrue((route?.duration?.toGoogleDurationOrNull()?.inWholeSeconds ?: 0) > 0)
-            assertTrue((route?.distanceMeters ?: 0) > 0)
+            assertTrue((route.parsedDuration?.inWholeSeconds ?: 0) > 0)
+            assertTrue((route.distanceMeters ?: 0) > 0)
         }
 
     /**
@@ -56,8 +53,9 @@ class ExternalApiIntegrationTest {
                 }
 
             assertTrue(response.ok)
-            assertTrue(response.result?.is_bot == true)
-            assertNotNull(response.result?.id)
+            val bot = assertNotNull(response.result)
+            assertTrue(bot.is_bot)
+            assertTrue(bot.id > 0)
         }
 
     /** Required for endpoints that cost money or burn quota. */

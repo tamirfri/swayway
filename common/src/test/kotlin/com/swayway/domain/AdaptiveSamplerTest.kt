@@ -44,22 +44,6 @@ class AdaptiveSamplerTest {
         assertEquals(expected, sampler.calculateNextDelay(routeDuration, threshold))
     }
 
-    @ParameterizedTest
-    @CsvSource(
-        "90s,   90000",
-        "1.5s,   1500",
-        "90,         ",
-        "s,          ",
-        "abc,        ",
-    )
-    fun parsesGoogleDurationStrings(
-        input: String,
-        expectedMillis: Long?,
-    ) {
-        val expected: Duration? = expectedMillis?.milliseconds
-        assertEquals(expected, input.toGoogleDurationOrNull())
-    }
-
     @Test
     fun preservesSubSecondGranularityInClampedDelays() {
         // Google Routes responses can return fractional-second durations

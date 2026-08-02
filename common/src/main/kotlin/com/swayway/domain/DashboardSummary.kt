@@ -8,6 +8,7 @@ import kotlin.time.Duration
 data class DashboardSummary(
     val interval: DashboardIntervalState,
     val samples: DashboardSampleSummary,
+    val latestRecorded: RouteSample?,
     val nextSampleAt: ZonedDateTime?,
     val checkInterval: DashboardCheckInterval,
 )
@@ -80,13 +81,13 @@ fun AppConfig.dashboardSummary(
             outsideInterval(now)
         }
 
+    val observedSamples = history.samples.filter { it.isObserved }
     val samples =
         when (interval) {
             is DashboardIntervalState.Inside -> {
-                history.samples
+                observedSamples
                     .filter { sample ->
                         sample.direction == interval.direction &&
-                            sample.isObserved &&
                             sample.isInside(interval.startAt, interval.endAt)
                     }.toSampleSummary()
             }
@@ -99,6 +100,7 @@ fun AppConfig.dashboardSummary(
     return DashboardSummary(
         interval = interval,
         samples = samples,
+        latestRecorded = observedSamples.maxByOrNull { it.timestamp },
         nextSampleAt = nextSampleAt(interval = interval, samples = samples, now = now),
         checkInterval = DashboardCheckInterval(minDelay = minCheckDelay(), maxDelay = maxCheckDelay()),
     )

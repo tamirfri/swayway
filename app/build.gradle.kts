@@ -3,13 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("com.google.devtools.ksp")
     alias(libs.plugins.kotlin.serialization)
-    id("de.mannodermaus.android-junit5")
+    id("de.mannodermaus.android-junit")
     alias(libs.plugins.kover)
 }
 
 android {
     namespace = "com.swayway"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.swayway"
@@ -19,6 +19,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["package"] = "com.swayway"
     }
 
     buildTypes {
@@ -43,9 +44,6 @@ android {
     }
     testOptions {
         animationsDisabled = true
-        unitTests.all { test ->
-            test.useJUnitPlatform()
-        }
         managedDevices {
             localDevices {
                 create("pixelDevice") {
@@ -59,7 +57,7 @@ android {
 
     packaging {
         resources {
-            // Multiple JUnit 5 jars ship the same META-INF metadata; exclude
+            // Multiple JUnit Platform jars ship the same META-INF metadata; exclude
             // them all rather than picking one arbitrarily.
             excludes +=
                 listOf(
@@ -92,16 +90,16 @@ tasks.register("emulatorSmokeTest") {
 
 dependencies {
     implementation(project(":common"))
-    implementation(platform("androidx.compose:compose-bom:2026.05.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
 
-    implementation("androidx.activity:activity:1.12.0")
-    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.activity:activity:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.foundation:foundation-layout")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.3.0")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.4.0")
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.runtime:runtime-saveable")
     implementation("androidx.compose.ui:ui")
@@ -110,21 +108,21 @@ dependencies {
     implementation("androidx.compose.ui:ui-text")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.ui:ui-unit")
-    implementation("androidx.core:core:1.16.0")
-    implementation("androidx.datastore:datastore-core:1.1.7")
-    implementation("androidx.datastore:datastore-preferences:1.1.7")
-    implementation("androidx.datastore:datastore-preferences-core:1.1.7")
-    implementation("androidx.lifecycle:lifecycle-common:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel:2.10.0")
-    implementation("androidx.navigation3:navigation3-runtime:1.0.1")
+    implementation("androidx.core:core:1.19.0")
+    implementation("androidx.datastore:datastore-core:1.2.1")
+    implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.datastore:datastore-preferences-core:1.2.1")
+    implementation("androidx.lifecycle:lifecycle-common:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel:2.11.0")
+    implementation("androidx.navigation3:navigation3-runtime:1.1.5")
     implementation("androidx.room:room-common:2.8.4")
     implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.sqlite:sqlite:2.5.0")
+    implementation("androidx.sqlite:sqlite:2.7.0")
     implementation("androidx.work:work-runtime:2.11.2")
     implementation(libs.coroutines.core)
     implementation(libs.serialization.core)
-    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("com.google.android.gms:play-services-location:21.4.0")
 
     runtimeOnly(libs.coroutines.android)
 
@@ -138,23 +136,15 @@ dependencies {
 
     testRuntimeOnly(kotlin("test-junit5"))
     testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.platform.launcher)
 
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.05.01"))
     androidTestImplementation(platform(libs.junit.bom))
     androidTestImplementation(kotlin("test"))
-    androidTestImplementation("androidx.test:monitor:1.7.2")
+    androidTestImplementation("androidx.test:monitor:1.8.0")
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.junit.jupiter.params)
     androidTestImplementation(libs.coroutines.test)
 
     androidTestRuntimeOnly(kotlin("test-junit5"))
-    androidTestRuntimeOnly("androidx.test:core:1.6.1")
-    androidTestRuntimeOnly("androidx.test:runner:1.6.2")
-    androidTestRuntimeOnly(libs.junit.jupiter.engine)
-    androidTestRuntimeOnly(libs.junit.platform.launcher)
-    androidTestRuntimeOnly("de.mannodermaus.junit5:android-test-core:1.8.0")
-    androidTestRuntimeOnly("de.mannodermaus.junit5:android-test-runner:1.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
