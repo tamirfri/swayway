@@ -12,26 +12,11 @@ import androidx.room.RoomDatabase
 )
 abstract class SwayWayDatabase : RoomDatabase() {
     abstract fun routeSampleDao(): RouteSampleDao
-
-    companion object {
-        @Volatile
-        private var instance: SwayWayDatabase? = null
-
-        fun getInstance(context: Context): SwayWayDatabase =
-            instance ?: synchronized(this) {
-                instance ?: Room
-                    .databaseBuilder(
-                        context.applicationContext,
-                        SwayWayDatabase::class.java,
-                        "swayway.db",
-                    )
-                    // Pre-ship: schema changes drop existing route history
-                    // rather than running a hand-written Migration. Once the
-                    // app ships, replace this with explicit Migration objects
-                    // for any additional columns.
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .build()
-                    .also { instance = it }
-            }
-    }
 }
+
+internal fun createSwayWayDatabase(context: Context): SwayWayDatabase =
+    Room
+        .databaseBuilder(context.applicationContext, SwayWayDatabase::class.java, "swayway.db")
+        // Preserve the existing pre-ship schema policy; the application graph owns the instance.
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()

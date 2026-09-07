@@ -1,6 +1,5 @@
 package com.swayway.data.history
 
-import android.content.Context
 import android.util.Log
 import com.swayway.domain.History
 import com.swayway.domain.RouteSample
@@ -12,8 +11,6 @@ import kotlinx.coroutines.flow.map
 class RouteHistoryRepository internal constructor(
     private val dao: RouteSampleDao,
 ) {
-    constructor(context: Context) : this(SwayWayDatabase.getInstance(context).routeSampleDao())
-
     // catch{} keeps a transient SQLite error from cancelling the upstream Flow
     // and stranding the StateFlow at History() forever. We log + emit empty
     // so the UI degrades gracefully rather than freezing on the initial value.

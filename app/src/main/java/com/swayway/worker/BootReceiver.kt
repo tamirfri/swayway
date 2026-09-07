@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.swayway.data.ConfigRepository
+import com.swayway.SwayWayApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -36,8 +36,9 @@ class BootReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val config = ConfigRepository(appContext).configFlow.first()
-                WorkManagerCommuteWorkScheduler(appContext).sync(config)
+                val graph = (appContext as SwayWayApplication).graph
+                val config = graph.configRepository.configFlow.first()
+                graph.commuteWorkScheduler.sync(config)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to re-arm commute worker after ${intent.action}", e)
             } finally {

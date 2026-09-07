@@ -11,10 +11,6 @@ import kotlinx.coroutines.flow.onEach
 
 fun interface CommuteWorkScheduler {
     fun sync(config: AppConfig)
-
-    object Noop : CommuteWorkScheduler {
-        override fun sync(config: AppConfig) = Unit
-    }
 }
 
 class WorkManagerCommuteWorkScheduler(

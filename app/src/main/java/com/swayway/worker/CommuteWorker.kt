@@ -7,15 +7,12 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.swayway.api.factory.ApiClientFactory
+import com.swayway.SwayWayApplication
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.Route
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
 import com.swayway.api.telegram.telegramMethodUrl
-import com.swayway.data.ConfigRepository
-import com.swayway.data.WorkerStateRepository
-import com.swayway.data.history.RouteHistoryRepository
 import com.swayway.domain.AlertDecision
 import com.swayway.domain.AppConfig
 import com.swayway.domain.CommuteRoute
@@ -39,8 +36,6 @@ import com.swayway.domain.minutesUntilNextWindow
 import com.swayway.domain.routeForecastDecision
 import com.swayway.domain.routeForecastDepartures
 import com.swayway.domain.routeForecastRefinementDeparture
-import com.swayway.location.FusedLocationProviderImpl
-import com.swayway.security.SecretRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -54,14 +49,14 @@ class CommuteWorker(
     appContext: Context,
     workerParams: WorkerParameters,
 ) : CoroutineWorker(appContext, workerParams) {
-    private val secretRepository = SecretRepository(appContext)
-    private val configRepository = ConfigRepository(appContext)
-    private val workerStateRepository = WorkerStateRepository(appContext)
-    private val routeHistoryRepository = RouteHistoryRepository(appContext)
-    private val locationProvider = FusedLocationProviderImpl(appContext)
-
-    private val googleApi = ApiClientFactory.createGoogleRoutesApi()
-    private val telegramApi = ApiClientFactory.createTelegramApi()
+    private val graph = (appContext.applicationContext as SwayWayApplication).graph
+    private val secretRepository = graph.secretRepository
+    private val configRepository = graph.configRepository
+    private val workerStateRepository = graph.workerStateRepository
+    private val routeHistoryRepository = graph.routeHistoryRepository
+    private val locationProvider = graph.locationProvider
+    private val googleApi = graph.googleApi
+    private val telegramApi = graph.telegramApi
 
     override suspend fun doWork(): Result {
         Log.d(TAG, "Worker started")

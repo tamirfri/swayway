@@ -6,10 +6,11 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.swayway.api.factory.ApiClientFactory
+import com.swayway.api.google.GoogleRoutesApi
 import com.swayway.api.google.LatLng
 import com.swayway.api.google.trafficAwareDrivingRoutesRequest
 import com.swayway.api.telegram.SendMessageRequest
+import com.swayway.api.telegram.TelegramApi
 import com.swayway.api.telegram.firstPrivateChatId
 import com.swayway.api.telegram.telegramBotChatUrl
 import com.swayway.api.telegram.telegramMethodUrl
@@ -29,7 +30,6 @@ import com.swayway.domain.ShortLinkExpander
 import com.swayway.domain.TriggerSource
 import com.swayway.domain.commuteRoute
 import com.swayway.domain.compactRouteEmojiLabel
-import com.swayway.domain.defaultShortLinkExpander
 import com.swayway.domain.directionTestGate
 import com.swayway.domain.formatSampleDuration
 import com.swayway.domain.resolveSharedLocation
@@ -140,9 +140,11 @@ class AppViewModel(
     private val secretRepository: SecretRepository,
     private val routeHistoryRepository: RouteHistoryRepository,
     private val locationProvider: LocationProvider,
-    private val commuteWorkScheduler: CommuteWorkScheduler = CommuteWorkScheduler.Noop,
-    private val shortLinkExpander: ShortLinkExpander = defaultShortLinkExpander(),
-    private val placeNameResolver: PlaceNameResolver = PlaceNameResolver { null },
+    private val commuteWorkScheduler: CommuteWorkScheduler,
+    private val shortLinkExpander: ShortLinkExpander,
+    private val placeNameResolver: PlaceNameResolver,
+    private val googleApi: GoogleRoutesApi,
+    private val telegramApi: TelegramApi,
 ) : ViewModel() {
     init {
         configRepository.configFlow
@@ -273,8 +275,7 @@ class AppViewModel(
                 try {
                     val response =
                         withContext(Dispatchers.IO) {
-                            ApiClientFactory
-                                .createTelegramApi()
+                            telegramApi
                                 .getUpdates(telegramMethodUrl(token, "getUpdates"))
                         }
                     val chatId = response.result?.firstPrivateChatId()
@@ -330,8 +331,7 @@ class AppViewModel(
             val response =
                 try {
                     withContext(Dispatchers.IO) {
-                        ApiClientFactory
-                            .createTelegramApi()
+                        telegramApi
                             .getMe(telegramMethodUrl(token, "getMe"))
                     }
                 } catch (e: CancellationException) {
@@ -431,7 +431,7 @@ class AppViewModel(
         // Preserve structured cancellation while surfacing expected API failures as values.
         val routeResponse =
             try {
-                ApiClientFactory.createGoogleRoutesApi().computeRoutes(
+                googleApi.computeRoutes(
                     apiKey = googleKey,
                     request =
                         trafficAwareDrivingRoutesRequest(
@@ -463,7 +463,7 @@ class AppViewModel(
         val arrow = direction.compactRouteEmojiLabel()
         val message = "$arrow ${durationSeconds.formatSampleDuration()} · test"
         try {
-            ApiClientFactory.createTelegramApi().sendMessage(
+            telegramApi.sendMessage(
                 url = telegramMethodUrl(telegramToken, "sendMessage"),
                 request =
                     SendMessageRequest(

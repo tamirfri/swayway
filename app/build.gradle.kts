@@ -141,6 +141,7 @@ dependencies {
     androidTestImplementation(platform(libs.junit.bom))
     androidTestImplementation(kotlin("test"))
     androidTestImplementation("androidx.test:monitor:1.8.0")
+    androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.junit.jupiter.params)
     androidTestImplementation(libs.coroutines.test)

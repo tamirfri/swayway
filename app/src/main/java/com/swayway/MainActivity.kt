@@ -7,23 +7,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.runtime.rememberNavBackStack
-import com.swayway.data.ConfigRepository
-import com.swayway.data.history.RouteHistoryRepository
-import com.swayway.location.AndroidPlaceNameResolver
-import com.swayway.location.FusedLocationProviderImpl
 import com.swayway.permissions.LocationPermissions
-import com.swayway.security.SecretRepository
 import com.swayway.ui.navigation.Route
 import com.swayway.ui.navigation.SwayWayNavHost
 import com.swayway.ui.screens.CrashReportScreen
 import com.swayway.ui.theme.SwayWayTheme
 import com.swayway.ui.viewmodel.AppViewModel
-import com.swayway.worker.WorkManagerCommuteWorkScheduler
 
 class MainActivity : ComponentActivity() {
-    private lateinit var viewModel: AppViewModel
+    internal val viewModel: AppViewModel by viewModels {
+        (application as SwayWayApplication).graph.viewModelFactory
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,21 +41,6 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-
-        val secretRepository = SecretRepository(this)
-        val configRepository = ConfigRepository(this)
-        val routeHistoryRepository = RouteHistoryRepository(this)
-        val locationProvider = FusedLocationProviderImpl(this)
-        val placeNameResolver = AndroidPlaceNameResolver(this)
-        viewModel =
-            AppViewModel(
-                configRepository = configRepository,
-                secretRepository = secretRepository,
-                routeHistoryRepository = routeHistoryRepository,
-                locationProvider = locationProvider,
-                commuteWorkScheduler = WorkManagerCommuteWorkScheduler(this),
-                placeNameResolver = placeNameResolver,
-            )
 
         // Handle a share that launched a fresh process (cold start path).
         handleShareIntent(intent)
