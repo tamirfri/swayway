@@ -13,8 +13,8 @@ android {
 
     defaultConfig {
         applicationId = "com.swayway"
-        minSdk = 26
-        targetSdk = 36
+        minSdk = 37
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
@@ -48,8 +48,9 @@ android {
             localDevices {
                 create("pixelDevice") {
                     device = "Pixel 8"
-                    apiLevel = 36
-                    systemImageSource = "aosp"
+                    apiLevel = 37
+                    systemImageSource = "google"
+                    pageAlignment = com.android.build.api.dsl.ManagedVirtualDevice.PageAlignment.FORCE_16KB_PAGES
                 }
             }
         }
