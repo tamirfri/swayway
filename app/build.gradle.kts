@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.swayway"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.swayway"
@@ -91,7 +91,7 @@ tasks.register("emulatorSmokeTest") {
 
 dependencies {
     implementation(project(":common"))
-    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
 
     implementation("androidx.activity:activity:1.13.0")
     implementation("androidx.activity:activity-compose:1.13.0")
@@ -109,17 +109,17 @@ dependencies {
     implementation("androidx.compose.ui:ui-text")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.ui:ui-unit")
-    implementation("androidx.core:core:1.19.0")
+    implementation("androidx.core:core:1.19.1")
     implementation("androidx.datastore:datastore-core:1.2.1")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
     implementation("androidx.datastore:datastore-preferences-core:1.2.1")
-    implementation("androidx.lifecycle:lifecycle-common:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel:2.11.0")
-    implementation("androidx.navigation3:navigation3-runtime:1.1.5")
-    implementation("androidx.room:room-common:2.8.4")
-    implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.sqlite:sqlite:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-common:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel:2.11.1")
+    implementation("androidx.navigation3:navigation3-runtime:1.2.2")
+    implementation("androidx.room:room-common:2.8.5")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.sqlite:sqlite:2.7.1")
     implementation("androidx.work:work-runtime:2.11.2")
     implementation(libs.coroutines.core)
     implementation(libs.serialization.core)
@@ -127,7 +127,7 @@ dependencies {
 
     runtimeOnly(libs.coroutines.android)
 
-    "ksp"("androidx.room:room-compiler:2.8.4")
+    "ksp"("androidx.room:room-compiler:2.8.5")
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(kotlin("test"))

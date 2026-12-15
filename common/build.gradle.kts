@@ -6,10 +6,14 @@ plugins {
     alias(libs.plugins.kover)
 }
 
-// :common is pure Kotlin — no .java sources — so jvmToolchain alone drives
-// both the Kotlin and (latent) Java compilers. No separate `java {}` block.
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
 kotlin {
-    jvmToolchain(25)
+    jvmToolchain(27)
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25) }
 }
 
 val secretsProperties =
