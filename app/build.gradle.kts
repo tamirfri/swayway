@@ -44,6 +44,11 @@ android {
     }
     testOptions {
         animationsDisabled = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.jvmArgs("--enable-native-access=ALL-UNNAMED")
+            test.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        }
         managedDevices {
             localDevices {
                 create("pixelDevice") {
@@ -131,6 +136,10 @@ dependencies {
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(kotlin("test"))
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("androidx.test:monitor:1.8.0")
+    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation("org.robolectric:junit-platform:4.19-beta-1")
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)
     testImplementation(libs.coroutines.test)
@@ -141,14 +150,19 @@ dependencies {
     androidTestImplementation(platform(libs.junit.bom))
     androidTestImplementation(kotlin("test"))
     androidTestImplementation("androidx.test:monitor:1.8.0")
-    androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.junit.jupiter.params)
-    androidTestImplementation(libs.coroutines.test)
 
     androidTestRuntimeOnly(kotlin("test-junit5"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     debugRuntimeOnly("androidx.compose.ui:ui-test-manifest")
+
+    constraints {
+        implementation("androidx.core:core-ktx:1.19.1") {
+            // https://developer.android.com/jetpack/androidx/releases/core#1.19.0-alpha01
+            because("Core includes KTX APIs, so older core-ktx duplicates classes.")
+        }
+    }
 }

@@ -2,6 +2,7 @@ package com.swayway.data.history
 
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.swayway.RobolectricTest
 import com.swayway.domain.RouteSample
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,7 @@ import kotlin.test.assertEquals
  * (timestamp, durationSeconds) pairs separated by ';'. Empty fields denote
  * "no sample"; the test parses the row into a List<RouteSample> at runtime.
  */
+@RobolectricTest
 class RouteSampleDaoTest {
     private lateinit var db: SwayWayDatabase
     private lateinit var dao: RouteSampleDao

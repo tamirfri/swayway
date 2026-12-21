@@ -10,22 +10,22 @@ The Android app owns location, schedules, forecast target decisions, route check
 
 ## Build, test, run
 
-Primary verification entrypoint — runs everything end-to-end in one Gradle invocation:
+Normal verification runs locally without an emulator. Both modes compile the device tests.
 
 ```sh
-./lint_and_test.sh                # detekt + buildHealth + JVM/unit tests + app lint/assemble + managed-emulator smoke
-./lint_and_test.sh coverage       # prepends `clean`, enables Android test coverage, appends Kover + managed-device coverage reports
+./lint_and_test.sh                # detekt, buildHealth, JVM + Robolectric, common Kover check, app lint and debug APK
+./lint_and_test.sh coverage       # clean local verification plus Kover HTML reports
 ```
 
 The script assumes `detekt` is on `PATH` (`brew install detekt`) and exits non-zero if it isn't — better than skipping silently while reporting "all stages passed."
 
 Useful targeted commands:
 
-- `./gradlew :common:test` — pure JVM unit tests on JUnit 5 (fast, the main place behavior is covered)
+- `./gradlew :common:test` — JVM tests on JUnit Jupiter, including the integration tests described below
 - `./gradlew :common:test --tests "com.swayway.domain.AdaptiveSamplerTest"` — single test class
-- `./gradlew :app:testDebugUnitTest` — app-side unit tests (slot exists; currently empty)
-- `./gradlew :app:emulatorSmokeTest` — Android instrumented tests on the Gradle-managed `pixelDevice` emulator; safe alternative to running tests on the user's phone
-- `./gradlew :app:connectedDebugAndroidTest` — instrumented tests for `SecretRepository` (Keystore) and `ConfigRepository` (DataStore); needs a connected device/emulator
+- `./gradlew :app:testDebugUnitTest` — app JVM and Robolectric tests. The first run downloads the Android framework jar.
+- `./gradlew :app:emulatorSmokeTest` — opt in to `SecretRepository` tests with real Android Keystore on the Gradle-managed `pixelDevice` emulator. The first run may download a system image. The emulator uses the host GPU. On a GPU-less host add `-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader`. Never run these tests on a personal phone.
+- `./gradlew -PenableAndroidTestCoverage=true :app:createManagedDeviceDebugAndroidTestCoverageReport` — opt in to device coverage separately from local Kover reports.
 - `./gradlew :app:lintDebug` — Android lint
 - `./gradlew buildHealth` — dependency-analysis report (unused/misdeclared deps); fatal for both modules
 - `./gradlew coverage` → runs `:common:koverHtmlReport` and `:common:koverVerify` (80% line minimum, see [common/build.gradle.kts](common/build.gradle.kts)). Kover is also applied to `:app` via the root `subprojects {}` block.
@@ -233,7 +233,7 @@ Accepted v1 residual risks: a compromised device can expose user-provided keys; 
 
 ## Testing strategy
 
-Test at the outermost layer where the behavior actually lives: pure unit tests and credential-gated integration tests in `common/`, mock-backed tests in `app/`, Android instrumentation for platform behavior. Currently most coverage is in `common/`; that's the right place — keep moving testable logic there before reaching for instrumentation.
+Keep pure logic on the JVM. Use `@RobolectricTest` in `app/src/test/` for Android framework behavior. This uses the test-only [Robolectric JUnit Platform extension](https://repo.maven.apache.org/maven2/org/robolectric/junit-platform/4.19-beta-1/) with Jupiter. Reserve `app/src/androidTest/` for behavior that needs a device.
 
 Behaviors that belong in `common/` tests:
 
@@ -249,15 +249,12 @@ Behaviors that belong in `common/` tests:
 - Telegram setup response parsing; silent log and non-silent alert formatting.
 - Secret redaction helpers; export validation.
 
-Behaviors that belong in Android instrumented tests:
+App test boundaries:
 
-- DataStore persistence; Keystore-backed secret storage; config editing.
-- WorkManager with fake clock, location, and API clients.
-- Native notification creation; setup-required notifications for missing keys.
-- Route research file persistence; export through Sharesheet.
-- History screen day grouping and fastest/slowest highlighting.
-- Telegram setup flow UI; private chat selection.
-- Silent log handling; Routes/Telegram failure handling.
+- Keep scheduling decisions and config changes with a recording scheduler in plain JVM tests.
+- Use Robolectric for DataStore, Room DAO queries, Activity recreation and UI assertions. `MainActivityTest` checks ViewModel identity and scope lifetime across recreation and finish. It does not verify background execution.
+- For future local coverage, use fakes for worker inputs, silent logs and delivery failures. Use Robolectric for notification creation, research files and export intents, config editing, history highlights and Telegram chat selection.
+- Use the managed emulator for Keystore-backed secret storage. Future tests of actual background dispatch, OS permission dialogs or Sharesheet interactions also belong here.
 
 Credential-gated integration tests in `common/` (run only with explicit env opt-in):
 
@@ -369,6 +366,7 @@ Tooling:
 - Pre-commit hooks: `/pre-commit/pre-commit-hooks`
 
 Testing:
+- Robolectric: `/robolectric/robolectric`
 - JUnit (current docs, presently 5.13.x — Context7's `current` channel doesn't track 6.x yet): `/websites/junit_current`
 - JUnit 6 release notes + upgrade guide (use this for 6.x specifics — release notes live on the GitHub wiki): `/junit-team/junit-framework`
 
@@ -415,6 +413,7 @@ Libraries and tooling:
 - Detekt: https://detekt.dev/
 
 Testing:
+- Local Android tests with Robolectric: https://developer.android.com/training/testing/local-tests/robolectric
 - JUnit 6.1.2 release notes: https://docs.junit.org/6.1.2/release-notes.html#v6.1.2
 - JUnit 6.0 upgrade guide: https://github.com/junit-team/junit-framework/wiki/Upgrading-to-JUnit-6.0
 - Android JUnit plugin: https://github.com/mannodermaus/android-junit-framework

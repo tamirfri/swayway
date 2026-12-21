@@ -1,6 +1,7 @@
 package com.swayway.data
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.swayway.RobolectricTest
 import com.swayway.domain.AppConfig
 import com.swayway.domain.Location
 import kotlinx.coroutines.flow.first
@@ -12,18 +13,14 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 
+@RobolectricTest
 class ConfigRepositoryTest {
     private lateinit var configRepository: ConfigRepository
 
     @BeforeEach
-    fun setup() =
-        runBlocking {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            configRepository = ConfigRepository(context)
-            // Reset DataStore to defaults so cases are isolation-safe regardless
-            // of JUnit 5's non-deterministic test ordering.
-            configRepository.updateConfig(AppConfig())
-        }
+    fun setup() {
+        configRepository = ConfigRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+    }
 
     @AfterEach
     fun tearDown() =

@@ -42,7 +42,7 @@ kover {
 }
 
 dependencies {
-    implementation(libs.serialization.core)
+    api(libs.serialization.core)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.core)
     api(libs.retrofit)
