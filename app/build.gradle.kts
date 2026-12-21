@@ -95,6 +95,11 @@ tasks.register("emulatorSmokeTest") {
 }
 
 dependencies {
+    val dataStoreVersion = "1.3.0"
+    val workVersion = "2.12.0"
+    val androidTestCore = "androidx.test:core:1.7.0"
+    val androidTestMonitor = "androidx.test:monitor:1.8.0"
+
     implementation(project(":common"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
 
@@ -115,9 +120,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.ui:ui-unit")
     implementation("androidx.core:core:1.19.1")
-    implementation("androidx.datastore:datastore-core:1.2.1")
-    implementation("androidx.datastore:datastore-preferences:1.2.1")
-    implementation("androidx.datastore:datastore-preferences-core:1.2.1")
+    implementation("androidx.datastore:datastore-core:$dataStoreVersion")
+    implementation("androidx.datastore:datastore-preferences:$dataStoreVersion")
+    implementation("androidx.datastore:datastore-preferences-core:$dataStoreVersion")
     implementation("androidx.lifecycle:lifecycle-common:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.11.1")
@@ -125,7 +130,7 @@ dependencies {
     implementation("androidx.room:room-common:2.8.5")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.sqlite:sqlite:2.7.1")
-    implementation("androidx.work:work-runtime:2.11.2")
+    implementation("androidx.work:work-runtime:$workVersion")
     implementation(libs.coroutines.core)
     implementation(libs.serialization.core)
     implementation("com.google.android.gms:play-services-location:21.4.0")
@@ -136,9 +141,9 @@ dependencies {
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(kotlin("test"))
-    testImplementation("androidx.test:core:1.7.0")
-    testImplementation("androidx.test:monitor:1.8.0")
-    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation(androidTestCore)
+    testImplementation(androidTestMonitor)
+    testImplementation("androidx.work:work-testing:$workVersion")
     testImplementation("org.robolectric:junit-platform:4.19-beta-1")
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)
@@ -149,7 +154,7 @@ dependencies {
 
     androidTestImplementation(platform(libs.junit.bom))
     androidTestImplementation(kotlin("test"))
-    androidTestImplementation("androidx.test:monitor:1.8.0")
+    androidTestImplementation(androidTestMonitor)
     androidTestImplementation(libs.junit.jupiter.api)
     androidTestImplementation(libs.junit.jupiter.params)
 
@@ -160,9 +165,21 @@ dependencies {
     debugRuntimeOnly("androidx.compose.ui:ui-test-manifest")
 
     constraints {
+        implementation("androidx.annotation:annotation:1.11.0")
+        implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
         implementation("androidx.core:core-ktx:1.19.1") {
             // https://developer.android.com/jetpack/androidx/releases/core#1.19.0-alpha01
             because("Core includes KTX APIs, so older core-ktx duplicates classes.")
         }
+        implementation("androidx.customview:customview:1.2.0")
+        implementation("androidx.fragment:fragment:1.9.1")
+        implementation("androidx.startup:startup-runtime:1.2.0")
+        implementation("androidx.tracing:tracing:2.0.5")
+        implementation("androidx.tracing:tracing-ktx:2.0.5")
+        implementation(libs.okhttp)
+        implementation("org.jspecify:jspecify:1.0.1")
+
+        androidTestImplementation(androidTestCore)
+        androidTestImplementation("androidx.test:runner:1.7.0")
     }
 }

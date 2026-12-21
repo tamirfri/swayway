@@ -42,6 +42,10 @@ kover {
 }
 
 dependencies {
+    constraints {
+        api("com.squareup.okio:okio:3.18.2")
+    }
+
     api(libs.serialization.core)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.core)
